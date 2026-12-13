@@ -18,7 +18,7 @@ I test mods often, so I took everything I learned from all of this and made some
 - Overlays: a few files on top of a mod (e.g. a new tuning .bin), each with its own switch.
 - Files: see which files a mod replaces and whether each one is in use; switch single files off or delete them.
 - Files that are not on this ROM are skipped, and can be deleted from the mod (you are also asked after an import).
-- Reopens the camera app that was open (Xiaomi camera, MotionCam, GCam...) once the camera is ready again.
+- Reopens the camera app that was open (Xiaomi camera, MotionCam, GCam...) once the camera is ready again - on by default, can be turned off (Settings → Reopen the camera).
 - Boot: auto (the mod that was on comes back after a reboot) or off (every boot starts on stock).
 
 **Importing**
