@@ -9,7 +9,8 @@
 - [x] Update notice in the root manager works (v6.5 -> v6.5.1 from KernelSU Next: Update button, changelog, hot install)
 - [x] v6.5.2 Release (install screen auto-close, manager renamed "camtoggle - mod manager") - updated from KernelSU Next
 - [ ] Next update from KernelSU Next: check the download is saved as "Download/camtoggle - mod manager-<version>.zip" (v6.5.2 still went to Download/camtoggle/ as "mod manager-v6.5.2.zip": the old name was installed)
-- [ ] Limitation (KernelSU Next): after a hot install the module list keeps the old state (e.g. the UPDATE tag) until the app is reopened - nothing to do on our side; README line about the reopen-camera option waits for the next send
+- [ ] Home screen shortcut tip (long-press the module in KernelSU Next) in README Use, Help and README.txt - waits for the next send
+- [ ] Limitation (KernelSU Next): after a hot install the module list keeps the old state (e.g. the UPDATE tag) until the app is reopened - nothing to do on our side
 - [x] Install screen closes by itself after a hot install from the root manager (hotinstall.sh -> ct_autoclose 3; engine 18)
 - [x] Public README (intro and credits, features, screenshots, install, use, build, licence, contact) and LICENSE (GPL-3.0)
 - [x] CHANGELOG for the public v6.5 (approved)
@@ -51,7 +52,8 @@
 - [x] Up to 50 tiles (T1..T50, TMAX=50; tiles app v27)
 - [x] Files: switch single files of a mod / overlay off (files.off, ctm fileset; engine 16)
 - [x] Files: delete files not on this ROM from the warning button (ctm delmissing; engine 17)
-- [ ] Files: delete single files (ctm filedel) and the ask after an import - to test when it comes up
+- [x] Files: delete single files (ctm filedel) - works
+- [x] The ask after an import (✕ Delete N file(s) not on this ROM) shows up (seen in the screenshots)
 - [x] README screenshots: retaken (the first set was corrupted by PowerShell ">"; ct-shots now uses screencap + adb pull)
 
 ## Ideas

@@ -83,6 +83,7 @@ Updates show up in the root manager like for any other module.
 - Turn a mod on or off with its switch in the WebUI, its quick settings tile, the widget, or its Action button in the root manager.
 - ⏻ STOCK turns every mod off.
 - The ? on each page explains everything on it.
+- Home screen shortcuts: in KernelSU Next, long-press a module in the module list → Create WebUI Shortcut (opens this WebUI directly) or Create Action Shortcut (runs its Action button: the manager's turns the last mod on or goes back to stock, a "camtoggle // name" module's switches that mod). The title of the home screen widget also opens the WebUI.
 
 ## Build
 

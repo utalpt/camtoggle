@@ -11,8 +11,8 @@ REQUIREMENTS
 ---------------------------------------------------------------------
 Root, one of:
   - KernelSU / KernelSU Next / SukiSU / APatch  -> WebUI from the module
-    list (open the module, tap WebUI). Long-press for a home shortcut,
-    where the manager supports it.
+    list (open the module, tap WebUI). KernelSU Next: long-press the module
+    in the list -> Create WebUI / Action Shortcut on the home screen.
   - Magisk 28+  -> the module's action button works out of the box.
     For the WebUI install MMRL, WebUI X or KsuWebUI.
 
