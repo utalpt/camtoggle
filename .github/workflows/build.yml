@@ -1,0 +1,57 @@
+# Builds the tiles app and the flashable manager zip on every push to main (or by hand: Actions -> build -> Run).
+# Runner: GitHub's (ubuntu-latest), or your own when the repository variable RUNNER is set (e.g. the mini PC's).
+# Secrets: CT_KEYSTORE_B64 (the tiles app's keystore, base64), CT_KS_PASS (its password). Set once with _debug\ct-key.bat.
+name: build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+        with: { packages: 'platforms;android-34 build-tools;34.0.0' }
+      - name: Tiles app
+        env:
+          KS_B64: ${{ secrets.CT_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.CT_KS_PASS }}
+        run: |
+          set -e
+          BT=$ANDROID_HOME/build-tools/34.0.0; JAR=$ANDROID_HOME/platforms/android-34/android.jar
+          VC=$(tr -d '\r\n ' < tiles/version.txt)
+          cd tiles; rm -rf build; mkdir -p build/classes build/dex
+          $BT/aapt2 compile --dir res -o build/res.zip
+          $BT/aapt2 link -I $JAR --manifest AndroidManifest.xml -o build/base.apk build/res.zip \
+            --min-sdk-version 24 --target-sdk-version 29 --version-code $VC --version-name 1.$VC
+          javac --release 8 -nowarn -cp $JAR -d build/classes $(find src -name '*.java')
+          $BT/d8 --min-api 24 --lib $JAR --output build/dex $(find build/classes -name '*.class')
+          cp build/base.apk build/unsigned.apk
+          (cd build/dex && zip -q -0 -X ../unsigned.apk classes.dex)
+          $BT/zipalign -f -p 4 build/unsigned.apk build/aligned.apk
+          if [ -z "$KS_B64" ]; then echo "::error::secret CT_KEYSTORE_B64 missing - run _debug\\ct-key.bat once"; exit 1; fi
+          echo "$KS_B64" | base64 -d > build/ks.jks
+          $BT/apksigner sign --v4-signing-enabled false --ks build/ks.jks --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
+            --ks-key-alias ct --out camtoggle-tiles.apk build/aligned.apk
+          rm -f build/ks.jks
+          $BT/apksigner verify camtoggle-tiles.apk
+          echo "tiles app $VC: $(du -k camtoggle-tiles.apk | cut -f1) KB"
+      - name: Manager zip
+        run: |
+          set -e
+          VER=$(sed -n 's/^version=//p' module/module.prop | tr -d '\r')
+          SHA=$(git rev-parse --short=8 HEAD)
+          rm -rf out; mkdir -p out/stage; cp -a module/. out/stage/
+          cp tiles/camtoggle-tiles.apk out/stage/tiles.apk
+          tr -d '\r\n ' < tiles/version.txt > out/stage/tiles.ver
+          (cd out/stage && find . -type f \( -name '*.sh' -o -name '*.prop' -o -name '*.txt' -o -name '*.html' -o -name 'update-binary' -o -name 'updater-script' \) -exec sed -i 's/\r$//' {} + && zip -qr9 -X ../camtoggle-manager_$VER.zip .)
+          echo "NAME=camtoggle-$VER-$SHA" >> $GITHUB_ENV
+          echo "zip: out/camtoggle-manager_$VER.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: out/camtoggle-manager_*.zip
+          retention-days: 14

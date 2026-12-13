@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the camtoggle home screen widget: one cell per quick settings tile (same mods, order and icons) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wroot"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:background="@drawable/w_bg" android:padding="10dp">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
+      android:gravity="center_vertical">
+    <TextView android:id="@+id/wtitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="camtoggle" android:textColor="#FFEBEBEB" android:textSize="17sp" android:fontFamily="monospace"
+        android:textStyle="bold" android:paddingLeft="6dp" android:paddingRight="6dp" android:paddingTop="4dp" android:paddingBottom="4dp"/>
+    <TextView android:id="@+id/wstat" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:textColor="#FF39FF88" android:textSize="13sp" android:fontFamily="monospace" android:paddingLeft="8dp"
+        android:singleLine="true" android:ellipsize="end"/>
+    <TextView android:id="@+id/wstock" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="STOCK" android:textColor="#FFEBEBEB" android:textSize="13sp" android:fontFamily="monospace"
+        android:textStyle="bold" android:background="@drawable/w_btn" android:paddingLeft="14dp" android:paddingRight="14dp"
+        android:paddingTop="6dp" android:paddingBottom="6dp"/>
+  </LinearLayout>
+  <GridView android:id="@+id/wgrid" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+      android:layout_marginTop="8dp" android:numColumns="auto_fit" android:columnWidth="76dp" android:stretchMode="columnWidth"
+      android:verticalSpacing="6dp" android:horizontalSpacing="6dp"/>
+  <TextView android:id="@+id/wempty" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+      android:gravity="center" android:textColor="#FFAAAAAA" android:textSize="13sp"
+      android:text="No tiles yet - manager WebUI → Settings → Quick settings tiles"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
+      android:layout_marginTop="8dp">
+    <TextView android:id="@+id/wimp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:text="+ Import" android:gravity="center" android:textColor="#FFEBEBEB" android:textSize="13sp"
+        android:background="@drawable/w_btn" android:paddingTop="7dp" android:paddingBottom="7dp" android:layout_marginRight="6dp"/>
+    <TextView android:id="@+id/wtiles" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:text="Tiles" android:gravity="center" android:textColor="#FFEBEBEB" android:textSize="13sp"
+        android:background="@drawable/w_btn" android:paddingTop="7dp" android:paddingBottom="7dp" android:layout_marginRight="6dp"/>
+    <TextView android:id="@+id/wsens" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:text="Sensor" android:gravity="center" android:textColor="#FFEBEBEB" android:textSize="13sp"
+        android:background="@drawable/w_btn" android:paddingTop="7dp" android:paddingBottom="7dp"/>
+  </LinearLayout>
+</LinearLayout>

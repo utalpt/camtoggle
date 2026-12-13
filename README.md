@@ -1,0 +1,101 @@
+# camtoggle
+
+Switch camera mods on and off on the Xiaomi 17 Ultra without a reboot - all from the root manager (KernelSU Next / Magisk), with a WebUI, quick settings tiles and a home screen widget.
+
+## Why another one
+
+This idea is not new. Back in the Mi 10 Ultra days, Hugo Gonçalves (God_Lx on Telegram) and Juhana (melodikadi on Telegram) were already using camera mods without rebooting the phone - mounting the files of George Kiarie's (GeorgeKiarie on Telegram) mods with scripts and switching them from a quick tile app. Then came the MacroDroid era, with more tiles and more ways to customise. Later, in the [@XiaomiUltraCam](https://t.me/XiaomiUltraCam) group, Alex (JohnTheFarm3r on Telegram) built Mod Tile Manager (MTM) on top of all that and on constant feedback from the group - and it is excellent work: it automates the whole install, with no folders to create and no scripts to copy around.
+
+I test mods often, so I took everything I learned from all of this and made something to my own measure, run entirely from the root manager - the tiles app comes inside the module, there is nothing else to install. camtoggle is not a replacement for any of them - it is just an alternative. It is open source: anyone can read it, reuse it and adapt it, and it is fun for me to shape it to every new situation.
+
+## Features
+
+**Switching mods**
+- One mod on at a time, no reboot: its files are mounted over the camera files and the camera restarts by itself.
+- Stability check: if the camera keeps crashing after a mod with libraries (.so) is turned on, the mod is turned off on its own.
+- Overlays: a few files on top of a mod (e.g. a new tuning .bin), each with its own switch.
+- Files: see which files a mod replaces and whether each one is in use; switch single files off or delete them.
+- Files that are not on this ROM are skipped, and can be deleted from the mod (you are also asked after an import).
+- Reopens the camera app that was open (Xiaomi camera, MotionCam, GCam...) once the camera is ready again.
+- Boot: auto (the mod that was on comes back after a reboot) or off (every boot starts on stock).
+
+**Importing**
+- Three kinds of zip: camtoggle mods, original Magisk / KernelSU camera mods (converted on the phone), and zips with loose camera files (each file is matched to the phone by its name).
+- Quick scan of your mods folders, or browse any folder on the phone.
+- Import all new zips at once, in alphabetical order.
+- The same zip again updates its mod.
+- Files made for another camera module vendor (e.g. Ofilm) are renamed to this phone's (e.g. Semco).
+
+**Root manager**
+- ⧉ Module turns any mod into a KernelSU / Magisk module named "camtoggle // name": its Action button switches it on and off, and it installs without a reboot.
+- The manager's own Action button turns the last mod you used back on, or goes back to stock.
+- The manager module itself installs and updates without a reboot.
+
+**Quick settings tiles and widget**
+- Up to 50 quick settings tiles: each new mod or overlay gets one when it is imported, placed straight in the quick settings grid.
+- Pick an icon for each tile (camera, video, ISZ, tele, MP, lens, RAW, HDR, LOG, night...) and drag tiles to change the order.
+- Home screen widget with the same tiles, a STOCK button and shortcuts to the WebUI.
+- Choose where each tile shows: quick settings, widget, or both.
+- A small pill on top of the screen shows the switch while it runs.
+
+**Sensor modes**
+- DCG, DAG, ISZ and high frame rate sensor modes of the Xiaomi 17 Ultra, one at a time, alone or together with a mod.
+
+**WebUI**
+- Themes, a help page for each tab, long-press on any button for a short explanation, haptics, and a system log.
+
+## Screenshots
+
+| Mods | Files | Import |
+|---|---|---|
+| <img src="docs/screenshots/mods.jpg" width="260"> | <img src="docs/screenshots/files.jpg" width="260"> | <img src="docs/screenshots/import.jpg" width="260"> |
+
+| Importing | Sensor modes | Settings |
+|---|---|---|
+| <img src="docs/screenshots/importing.jpg" width="260"> | <img src="docs/screenshots/sensor.jpg" width="260"> | <img src="docs/screenshots/settings.jpg" width="260"> |
+
+| Tiles | Quick settings | KernelSU Next |
+|---|---|---|
+| <img src="docs/screenshots/tiles.jpg" width="260"> | <img src="docs/screenshots/quick-settings.jpg" width="260"> | <img src="docs/screenshots/ksu-modules.jpg" width="260"> |
+
+| Widget | Widget switching |
+|---|---|
+| <img src="docs/screenshots/widget.jpg" width="260"> | <img src="docs/screenshots/widget-switching.jpg" width="260"> |
+
+## Requirements
+
+- Xiaomi 17 Ultra (nezha), rooted.
+- Tested on KernelSU Next; not tested on Magisk.
+
+## Install
+
+1. Download `camtoggle-manager_<version>.zip` from [Releases](https://github.com/utalpt/camtoggle/releases).
+2. Install it in KernelSU Next → Modules → Install. No reboot needed.
+3. Open the module's WebUI and import your mod zips (IMPORT → Quick scan or Browse storage).
+4. For the tiles and the widget: open the "camtoggle tiles" app once and allow it root (KernelSU → Superuser).
+
+Updates show up in the root manager like for any other module.
+
+## Use
+
+- Turn a mod on or off with its switch in the WebUI, its quick settings tile, the widget, or its Action button in the root manager.
+- ⏻ STOCK turns every mod off.
+- The ? on each page explains everything on it.
+
+## Build
+
+Every push to `main` builds the manager zip with GitHub Actions (`.github/workflows/build.yml`). To build on the phone, in Termux:
+
+```
+pkg install aapt2 apksigner d8 ecj zip
+bash tiles/build.sh <versionCode>
+bash build-module.sh
+```
+
+## Licence
+
+[GPL-3.0](LICENSE). Camera mods belong to their authors and are not included here.
+
+## Contact
+
+[@XiaomiUltraCam](https://t.me/XiaomiUltraCam) on Telegram, or open an issue here.

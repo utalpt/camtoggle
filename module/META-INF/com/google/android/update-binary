@@ -1,0 +1,9 @@
+#!/sbin/sh
+umask 022
+ui_print() { echo "$1"; }
+OUTFD=$2
+ZIPFILE=$3
+[ -f /data/adb/magisk/util_functions.sh ] || { echo "! Magisk/KernelSU install only"; exit 1; }
+. /data/adb/magisk/util_functions.sh
+install_module
+exit 0

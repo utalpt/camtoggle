@@ -1,0 +1,31 @@
+# camtoggle - changelog
+
+## v6.5 - first public release
+
+### Import
+- Three kinds of zip: camtoggle mods, original Magisk / KernelSU camera mods (converted on the phone) and zips with loose camera files (matched to the phone by name)
+- Import all new zips at once, in alphabetical order
+- A mod keeps the name and id of its module.prop; when that id is already used by a mod from another zip, shared by several zips or a generic one (example, module...), it gets its name and id from the zip's file name instead. Zips with loose files are named after the zip
+- Files that are not on this ROM can be deleted from the mod: you are asked after an import, or use ✕ Delete on the mod
+
+### Files
+- Switch single files of a mod or overlay off, or delete them
+
+### Root manager
+- ⧉ Module turns any mod into a "camtoggle // name" module for KernelSU / Magisk, with the camtoggle banner: its Action button switches it ON / OFF. Saved in /sdcard/camtoggle/converted, optionally installed at once
+- The camtoggle manager's Action button turns the last mod used ON, or goes back to stock; its window closes by itself 2 s after the switch (Settings → Action button)
+- Hot install on KernelSU: the manager's first install and its updates go live without a reboot
+
+### Camera
+- The camera app that was open (Xiaomi camera, MotionCam, GCam...) opens again after a switch (Settings → Reopen the camera)
+
+### Tiles and widget
+- Up to 50 tiles; each new mod or overlay gets one when it is imported, placed straight in the quick settings grid
+- Pick an icon for each tile, drag to reorder, show it in quick settings, on the widget or both
+- Home screen widget with the same tiles, a STOCK button and shortcuts to the WebUI
+- The tiles app is only reinstalled when it changes (a reinstall could drop quick settings tiles)
+
+### WebUI
+- Faster start, SENSOR tab shows up at once
+- Long-press on any button for a short explanation, updated Help
+- Haptics on taps and at the end of a switch

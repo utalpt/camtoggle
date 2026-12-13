@@ -1,0 +1,55 @@
+# TODO - camtoggle
+
+## v6.5 (testing)
+- [x] ⧉ Module: convert a mod into a camtoggle module for KSU/Magisk (zip in /sdcard/camtoggle/converted, optionally installed at once)
+- [x] IDs: same zip = update; id already used by another zip, or repeated in the folder = id and name from the zip name
+- [x] Tiles: reorder by dragging the ≡
+- [x] SENSOR: tab shows right away when the WebUI opens
+- [x] Hot install on KSU Next: first install and updates without reboot (manager and ⧉ Module modules)
+- [ ] Update notice in the root manager: updateJson now points to this repo (release/update.json, release/CHANGELOG.md, zip on a Release tagged with the version) - the root manager can only read it once the repo is public (raw links of a private repo give 404): test it with a v6.5.1 right after; if it fails, fix it or take the line out of the README
+- [x] Public README (intro and credits, features, screenshots, install, use, build, licence, contact) and LICENSE (GPL-3.0)
+- [x] CHANGELOG for the public v6.5 (approved)
+- [ ] Make the repo public
+
+- [x] Auto-close the KSU/Magisk Action window (after 2 s, option in Settings → Action button)
+- [x] Tiles app was reinstalled on every manager install (dropped tiles from Quick Settings) - now only when it changes
+- [x] ⧉ Module faster: buffered output + fast compression - 27 MB mod 26 s → 6.2 s on the phone
+
+- [x] Manager Action: turns on the last used mod (with its overlays) / back to stock
+- [x] ✕ Remove also for installed camtoggle modules (no reboot)
+- [x] Manager line in the KSU list updated right after each switch
+- [x] GitHub Actions build (like Klipp/Rawr): ct-key.bat (once), ct-send.bat, ct-build.bat
+- [x] Tiles updated after switches made outside the tiles (Action, WebUI) - tiles app v21, small delay
+- [ ] KSU Next module list shows the new manager status only after a pull-to-refresh (KSU Next does not reload the list by itself)
+- [x] Tiles app reinstalled only when its version (tiles/version.txt) changes
+- [x] install.ps1: build and install from the PC over adb
+
+- [x] WebUI opens faster: mods list and device line drawn at once from the last list, then refreshed; `list` builds its JSON in one awk pass instead of one awk per field (same output, checked on a test tree)
+- [x] Converted modules named "camtoggle // name" (grouped in the root manager's list) and with the manager's banner
+
+- [x] New mod / overlay (import, ⧉ Module install) gets a tile by itself; a tile of a module replaced by its pack / camtoggle module switches the new one
+- [x] Tiles: One per mod renamed ⟳ Rebuild, asks for a second tap
+- [x] Quick scan: ⇩ Import all new (2+ NEW zips), alphabetical order, two taps
+- [x] Tile icons: 13 more (ISZ, tele, MP for fullres, lens, aperture, sensor, RAW, HDR, LOG, film, night, sun, person), picker row, change shown at once - tiles app v22
+- [x] Haptics (Settings → Haptics, on by default): click on WebUI taps (on touch down, straight to the vibrator), buzz at the end of a switch (long if it fails), Action button too
+- [x] New tiles go straight into the quick settings grid (root: secure setting sysui_qs_tiles, after the other camtoggle tiles) - waits 1 s after pm enable (SystemUI rewrote the list at once), checks and writes again
+
+- [x] Home screen widget (tiles app v26): one cell per quick settings tile, tap = on/off with the tiles' pill, STOCK, title opens the WebUI, + Import / Tiles / Sensor open it on that page (ctm.sh webui / starttab; the root manager's package is remembered when the WebUI opens)
+
+- [x] Each tile: QS+W / QS / W - quick settings and widget, quick settings only, widget only (tilewhere; tile_sync enables Tk per slot); label paints before the root call (the bridge blocks the page)
+
+- [x] WebUI: long-press a button = short explanation (TIPS), no text selection; Help updated (long-press, camtoggle // modules, manager Action button, tiles/widget, reopen)
+
+- [x] Reopen the camera app after a switch if it was in front (Settings → Camera restart → Reopen the camera, on by default; engine v13). Front app now also from mFocusedApp (logged); the reopen script had a quoting bug (never ran); 1st real reopen came 1 s after the restart, now waits for the provider to be stable 1.5 s
+
+- [x] Reopen also other camera apps the restart closes (GCam & co.: front app whose process is gone, or no longer in front, once the camera is back - GCam ends its screen but keeps its process), mods and sensor modes; engine v15
+
+- [x] Up to 50 tiles (T1..T50, TMAX=50; tiles app v27)
+- [x] Files: switch single files of a mod / overlay off (files.off, ctm fileset; engine 16)
+- [x] Files: delete files not on this ROM from the warning button (ctm delmissing; engine 17)
+- [ ] Files: delete single files (ctm filedel) and the ask after an import - to test when it comes up
+- [x] README screenshots: retaken (the first set was corrupted by PowerShell ">"; ct-shots now uses screencap + adb pull)
+
+## Ideas
+- [x] ⧉ Module also in Browse storage
+- [x] Licence: GPL-3.0

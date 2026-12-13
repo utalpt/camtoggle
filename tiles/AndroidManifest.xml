@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.camtoggle.tiles">
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+  <application android:label="camtoggle tiles" android:icon="@mipmap/ic_launcher" android:allowBackup="false">
+    <!-- opened once after install: asks for root and takes the app out of the "stopped" state, so the tiles are listed -->
+    <activity android:name=".Info" android:exported="true" android:theme="@android:style/Theme.DeviceDefault.Dialog">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+    <!-- the manager's "state changed" message (see Refresh.java) -->
+    <receiver android:name=".Refresh" android:exported="true"/>
+    <!-- home screen widget: one cell per quick settings tile, + Import / Tiles / Sensor open the manager's WebUI there -->
+    <receiver android:name=".Widget" android:exported="true" android:label="camtoggle">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/>
+    </receiver>
+    <service android:name=".WidgetService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/>
+    <!-- T1..T50 start disabled: the manager enables as many as there are tiles set (Settings → Quick settings tiles) -->
+    <service android:name=".T0" android:label="Camera stock" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T1" android:label="camtoggle 1" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T2" android:label="camtoggle 2" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T3" android:label="camtoggle 3" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T4" android:label="camtoggle 4" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T5" android:label="camtoggle 5" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T6" android:label="camtoggle 6" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T7" android:label="camtoggle 7" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T8" android:label="camtoggle 8" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T9" android:label="camtoggle 9" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T10" android:label="camtoggle 10" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T11" android:label="camtoggle 11" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T12" android:label="camtoggle 12" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T13" android:label="camtoggle 13" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T14" android:label="camtoggle 14" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T15" android:label="camtoggle 15" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T16" android:label="camtoggle 16" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T17" android:label="camtoggle 17" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T18" android:label="camtoggle 18" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T19" android:label="camtoggle 19" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T20" android:label="camtoggle 20" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T21" android:label="camtoggle 21" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T22" android:label="camtoggle 22" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T23" android:label="camtoggle 23" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T24" android:label="camtoggle 24" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T25" android:label="camtoggle 25" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T26" android:label="camtoggle 26" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T27" android:label="camtoggle 27" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T28" android:label="camtoggle 28" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T29" android:label="camtoggle 29" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T30" android:label="camtoggle 30" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T31" android:label="camtoggle 31" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T32" android:label="camtoggle 32" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T33" android:label="camtoggle 33" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T34" android:label="camtoggle 34" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T35" android:label="camtoggle 35" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T36" android:label="camtoggle 36" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T37" android:label="camtoggle 37" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T38" android:label="camtoggle 38" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T39" android:label="camtoggle 39" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T40" android:label="camtoggle 40" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T41" android:label="camtoggle 41" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T42" android:label="camtoggle 42" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T43" android:label="camtoggle 43" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T44" android:label="camtoggle 44" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T45" android:label="camtoggle 45" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T46" android:label="camtoggle 46" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T47" android:label="camtoggle 47" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T48" android:label="camtoggle 48" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T49" android:label="camtoggle 49" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+    <service android:name=".T50" android:label="camtoggle 50" android:icon="@drawable/ic_tile" android:exported="true" android:enabled="false" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
+  </application>
+</manifest>

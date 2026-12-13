@@ -1,0 +1,12 @@
+out/
+tiles/build/
+*.apk
+*.jks
+*.keystore
+*.zip
+.idea/
+.vscode/
+_debug/zip/
+_debug/builds.log
+_debug/*.txt
+docs/screenshots/shot_*.png

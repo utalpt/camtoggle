@@ -1,0 +1,14 @@
+# sensor modes: device|value|name|lens|flags   (flags: raw55 = needs persist.vendor.camera.maxRAWSizes=55, pink = known pink output)
+# set with vendor.debug.camera.overrideForceSensorMode (Qualcomm) / vendor.debug.cameng.force_sensormode (MediaTek), read when the camera provider starts
+nezha|4|DCG Main|MAIN 24mm|
+nezha|26|DCG Main 60fps|MAIN 24mm|raw55
+nezha|3|ISZ 48mm|MAIN 24mm|
+nezha|6|DCG Tele|TELE 75mm|
+nezha|28|DCG Tele 60fps|TELE 75mm|raw55
+nezha|9|ISZ 150mm|TELE 75mm|pink
+nezha|32|120fps Main + Tele|MAIN + TELE|
+nezha|3|DSG UW|ULTRA-WIDE 14mm|
+nezha|3|DAG Selfie|FRONT 22mm|
+xuanyuan|3|ISZ 48mm|MAIN 24mm|
+xuanyuan|38|ISZ Tele 190mm|TELE 4.3x|
+xuanyuan|39|ISZ Tele 380mm|TELE 4.3x|
