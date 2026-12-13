@@ -10,3 +10,4 @@ _debug/zip/
 _debug/builds.log
 _debug/*.txt
 docs/screenshots/shot_*.png
+_debug/release_notes.md

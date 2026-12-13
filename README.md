@@ -1,10 +1,12 @@
+<p align="center"><img src="docs/banner.jpg" alt="camtoggle"></p>
+
 # camtoggle
 
 Switch camera mods on and off on the Xiaomi 17 Ultra without a reboot - all from the root manager (KernelSU Next / Magisk), with a WebUI, quick settings tiles and a home screen widget.
 
 ## Why another one
 
-This idea is not new. Back in the Mi 10 Ultra days, Hugo Gonçalves (God_Lx on Telegram) and Juhana (melodikadi on Telegram) were already using camera mods without rebooting the phone - mounting the files of George Kiarie's (GeorgeKiarie on Telegram) mods with scripts and switching them from a quick tile app. Then came the MacroDroid era, with more tiles and more ways to customise. Later, in the [@XiaomiUltraCam](https://t.me/XiaomiUltraCam) group, Alex (JohnTheFarm3r on Telegram) built Mod Tile Manager (MTM) on top of all that and on constant feedback from the group - and it is excellent work: it automates the whole install, with no folders to create and no scripts to copy around.
+This idea is not new. Switching camera mods without a reboot goes back to the Mi 10 Ultra days, when Hugo Gonçalves (God_Lx on Telegram) and Juhana (melodikadi on Telegram) mounted the files of George Kiarie's (GeorgeKiarie on Telegram) mods with scripts and switched them from a quick tile app. Since then it has come a long way, through MacroDroid setups and Mod Tile Manager (MTM) by Alex (JohnTheFarm3r on Telegram) - excellent work, grown in the [@XiaomiUltraCam](https://t.me/XiaomiUltraCam) group with constant feedback, and with plenty of ideas of its own.
 
 I test mods often, so I took everything I learned from all of this and made something to my own measure, run entirely from the root manager - the tiles app comes inside the module, there is nothing else to install. camtoggle is not a replacement for any of them - it is just an alternative. It is open source: anyone can read it, reuse it and adapt it, and it is fun for me to shape it to every new situation.
 

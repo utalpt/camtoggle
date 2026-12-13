@@ -1,8 +1,8 @@
 ﻿# camtoggle: one command after Claude writes changes into C:\AndroidProjects\camtoggle.
 # Commits everything (with Claude as co-author), pushes main to the private repo utalpt/camtoggle, finds the build
 # of exactly this commit and hands it to ct-build.ps1 (follow, download the manager zip, install on the phone).
-# Usage (through ct-send.bat):  ct-send.bat "what changed"
-param([Parameter(Mandatory = $true)][string]$Msg)
+# Usage (through ct-send.bat):  ct-send.bat "what changed"   (add -NoInstall to build and download only, e.g. to test the update notice)
+param([Parameter(Mandatory = $true)][string]$Msg, [switch]$NoInstall)
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $repoDir = 'C:\AndroidProjects\camtoggle'
 $repo    = 'utalpt/camtoggle'
@@ -30,4 +30,4 @@ for ($try = 1; $try -le 36 -and -not $run; $try++) {
     if ($hit) { $run = [string]$hit.databaseId } else { Start-Sleep 5 }
 }
 if (-not $run) { Fail 'no build found for this commit (see Actions on GitHub)' }
-& (Join-Path $PSScriptRoot 'ct-build.ps1') $run
+& (Join-Path $PSScriptRoot 'ct-build.ps1') $run -NoInstall:$NoInstall

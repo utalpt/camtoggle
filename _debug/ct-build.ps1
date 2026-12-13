@@ -3,7 +3,8 @@
 # Usage (through ct-build.bat):  ct-build.bat          the running build, else the latest one
 #                                ct-build.bat 123456   that run
 #                                ct-build.bat new      start a new build of main
-param([string]$Run)
+#                                -NoInstall            only download the zip to _debug\zip (no install on the phone)
+param([string]$Run, [switch]$NoInstall)
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $repo   = 'utalpt/camtoggle'
 $wf     = 'build.yml'
@@ -80,11 +81,16 @@ if ($LASTEXITCODE) { Fail 'download of the manager zip' }
 $zip = Get-ChildItem -Recurse -Path $zipDir -Filter 'camtoggle-manager_*.zip' | Select-Object -First 1
 if (-not $zip) { Fail 'no manager zip in the build' }
 
-if (-not ((& $adb devices) -match '\tdevice$')) {
+if (-not $NoInstall -and -not ((& $adb devices) -match '\tdevice$')) {
     Write-Host 'No phone found - connect it by USB (USB debugging on); waiting...' -ForegroundColor Yellow
     & $adb wait-for-device
 }
 $name = $zip.Name
+if ($NoInstall) {
+    Add-Content $log ("{0}  BUILT-ONLY {1}  run {2}  {3}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm'), $info.headSha.Substring(0, 8), $Run, $info.displayTitle) -Encoding UTF8
+    Write-Host "Not installed (-NoInstall): $($zip.FullName)" -ForegroundColor Yellow
+    exit 0
+}
 & $adb push $zip.FullName "/sdcard/Download/$name" | Out-Null
 Write-Host "Installing $name"
 $out = & $adb shell "su -c 'if [ -x /data/adb/ksud ]; then /data/adb/ksud module install /sdcard/Download/$name; else magisk --install-module /sdcard/Download/$name; fi'" 2>&1 | Out-String

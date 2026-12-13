@@ -1,5 +1,8 @@
 # camtoggle - changelog
 
+## v6.5.1
+- Test release for the update notice in the root manager - no other changes
+
 ## v6.5 - first public release
 
 ### Import

@@ -9,7 +9,7 @@
 - [ ] Update notice in the root manager: updateJson now points to this repo (release/update.json, release/CHANGELOG.md, zip on a Release tagged with the version) - the root manager can only read it once the repo is public (raw links of a private repo give 404): test it with a v6.5.1 right after; if it fails, fix it or take the line out of the README
 - [x] Public README (intro and credits, features, screenshots, install, use, build, licence, contact) and LICENSE (GPL-3.0)
 - [x] CHANGELOG for the public v6.5 (approved)
-- [ ] Make the repo public
+- [x] Repo public (Dec 13): v6.5 Release, history squashed into one commit, old Actions runs deleted (_debug/ct-clean)
 
 - [x] Auto-close the KSU/Magisk Action window (after 2 s, option in Settings → Action button)
 - [x] Tiles app was reinstalled on every manager install (dropped tiles from Quick Settings) - now only when it changes

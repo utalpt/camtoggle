@@ -1,6 +1,6 @@
 {
-  "version": "v6.5",
-  "versionCode": 65,
-  "zipUrl": "https://github.com/utalpt/camtoggle/releases/download/v6.5/camtoggle-manager_v6.5.zip",
+  "version": "v6.5.1",
+  "versionCode": 66,
+  "zipUrl": "https://github.com/utalpt/camtoggle/releases/download/v6.5.1/camtoggle-manager_v6.5.1.zip",
   "changelog": "https://raw.githubusercontent.com/utalpt/camtoggle/main/release/CHANGELOG.md"
 }
