@@ -6,7 +6,8 @@
 - [x] Tiles: reorder by dragging the ≡
 - [x] SENSOR: tab shows right away when the WebUI opens
 - [x] Hot install on KSU Next: first install and updates without reboot (manager and ⧉ Module modules)
-- [ ] Update notice in the root manager: updateJson now points to this repo (release/update.json, release/CHANGELOG.md, zip on a Release tagged with the version) - the root manager can only read it once the repo is public (raw links of a private repo give 404): test it with a v6.5.1 right after; if it fails, fix it or take the line out of the README
+- [x] Update notice in the root manager works (v6.5 -> v6.5.1 from KernelSU Next: Update button, changelog, hot install)
+- [ ] Install screen closes by itself after a hot install from the root manager (hotinstall.sh -> ct_autoclose 3; engine 18) - to test with the next update
 - [x] Public README (intro and credits, features, screenshots, install, use, build, licence, contact) and LICENSE (GPL-3.0)
 - [x] CHANGELOG for the public v6.5 (approved)
 - [x] Repo public (Dec 13): v6.5 Release, history squashed into one commit, old Actions runs deleted (_debug/ct-clean)

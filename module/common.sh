@@ -2,7 +2,7 @@
 # A "unit" is a folder with module.prop, files/ (mirror of /odm, /vendor, ...), state, props, camtoggle.conf, .camtoggle
 # Units: /data/adb/modules/*/.camtoggle (modules) and /data/adb/camtoggle/packs/*/.camtoggle (manager packs)
 # Overlays: /data/adb/camtoggle/overlays/<base id>/<overlay>/.ctoverlay - a few files mounted on top of an ON unit
-CT_ENGINE_VER=17
+CT_ENGINE_VER=18
 CT_HOME=/data/adb/camtoggle
 # use the newest engine on the phone (the manager or a newer module may bring one)
 if [ -z "$CT_DELEGATED" ] && [ -f $CT_HOME/common.sh ]; then
@@ -281,16 +281,16 @@ mgr_pkg() {   # the first app (uid >= 10000) among this script's ancestors -> it
     _p=$(awk '/^PPid:/ { print $2; exit }' /proc/$_p/status 2>/dev/null); _n=$((_n + 1))
   done
 }
-ct_autoclose() {
+ct_autoclose() {   # $1 = seconds to wait (default 2)
   [ "$(cset CT_AUTOCLOSE 1)" = 1 ] || return 0
   [ -n "$CT_QUIET$CT_PROG" ] && return 0
   _m=$(mgr_pkg); log "autoclose: manager app ${_m:-not found}"
   _ss=; command -v setsid >/dev/null 2>&1 && _ss=setsid
-  $_ss sh -c 'sleep 2; L=$1
+  $_ss sh -c 'sleep $2; L=$1
     f=$(dumpsys activity activities 2>/dev/null | grep -m1 -E "mResumedActivity|topResumedActivity" | sed "s/^ *//")
     r="not in front"
     for p in $0 '"$MGRPKGS"'; do [ -n "$p" ] || continue; case "$f" in *" $p/"*) input keyevent 4 && r="closed ($p)" || r="back key failed"; break;; esac; done
-    echo "$(date "+%m-%d %H:%M:%S") [autoclose] $r | front: $f" >> $L' "${_m:-x.none}" "$LOG" </dev/null >/dev/null 2>&1 &
+    echo "$(date "+%m-%d %H:%M:%S") [autoclose] $r | front: $f" >> $L' "${_m:-x.none}" "$LOG" "${1:-2}" </dev/null >/dev/null 2>&1 &
   return 0
 }
 # the manager's line in the root manager's module list: "[🟢 mod + overlay]" or "[⚪ STOCK]"
