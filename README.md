@@ -37,7 +37,7 @@ I test mods often, so I took everything I learned from all of this and made some
 - Up to 50 quick settings tiles: each new mod or overlay gets one when it is imported, placed straight in the quick settings grid.
 - Pick an icon for each tile (camera, video, ISZ, tele, MP, lens, RAW, HDR, LOG, night...) and drag tiles to change the order.
 - Home screen widget with the same tiles, a STOCK button and shortcuts to the WebUI.
-- Choose where each tile shows: quick settings, widget, or both.
+- Each mod can be in quick settings only, on the widget only, or in both - set per tile in Settings → Quick settings tiles (QS+W / QS / W), e.g. to keep quick settings clean and switch camera mods from a home screen of their own.
 - A small pill on top of the screen shows the switch while it runs.
 
 **Sensor modes**
