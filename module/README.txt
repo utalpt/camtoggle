@@ -1,4 +1,4 @@
-camtoggle // mod manager  -  by Paulo
+camtoggle - mod manager  -  by Paulo
 Telegram: t.me/XiaomiUltraCam
 =====================================================================
 

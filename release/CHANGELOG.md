@@ -1,5 +1,9 @@
 # camtoggle - changelog
 
+## v6.5.2
+- After an update installed from KernelSU Next, its install screen closes by itself (Settings → Action button → Close the action window)
+- The manager is now named "camtoggle - mod manager": KernelSU Next saves its updates as "camtoggle - mod manager-<version>.zip" in Download (the "//" in the old name made it a "camtoggle" folder)
+
 ## v6.5.1
 - Test release for the update notice in the root manager - no other changes
 

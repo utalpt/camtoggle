@@ -7,7 +7,8 @@
 - [x] SENSOR: tab shows right away when the WebUI opens
 - [x] Hot install on KSU Next: first install and updates without reboot (manager and ⧉ Module modules)
 - [x] Update notice in the root manager works (v6.5 -> v6.5.1 from KernelSU Next: Update button, changelog, hot install)
-- [ ] Install screen closes by itself after a hot install from the root manager (hotinstall.sh -> ct_autoclose 3; engine 18) - to test with the next update
+- [ ] v6.5.2 Release: install screen auto-close + manager renamed "camtoggle - mod manager" (KernelSU Next names the update download after it; "//" made a Download/camtoggle folder) - CHANGELOG to approve, send with -NoInstall, ct-release
+- [x] Install screen closes by itself after a hot install from the root manager (hotinstall.sh -> ct_autoclose 3; engine 18)
 - [x] Public README (intro and credits, features, screenshots, install, use, build, licence, contact) and LICENSE (GPL-3.0)
 - [x] CHANGELOG for the public v6.5 (approved)
 - [x] Repo public (Dec 13): v6.5 Release, history squashed into one commit, old Actions runs deleted (_debug/ct-clean)

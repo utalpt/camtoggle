@@ -1,7 +1,7 @@
 id=camtoggle-manager
-name=camtoggle // mod manager
-version=v6.5.1
-versionCode=66
+name=camtoggle - mod manager
+version=v6.5.2
+versionCode=67
 author=Paulo
 description=[⚪ STOCK]\nSwitch camtoggle camera mods without reboot. Action button: last mod ON ↔ stock.
 banner=banner.jpg

@@ -1,4 +1,4 @@
-ui_print "- camtoggle // mod manager"
+ui_print "- camtoggle - mod manager"
 H=/data/adb/camtoggle
 mkdir -p $H/packs $H/overlays
 cp -f $MODPATH/module.prop $H/manager.prop   # spare copy: service.sh restores it if module.prop is ever lost
