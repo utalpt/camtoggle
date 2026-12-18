@@ -4,3 +4,7 @@
 *.jpg binary
 *.apk binary
 *.zip binary
+# GitHub language bar: the WebUI page holds ~65 KB of base64 icons, which made HTML the top language;
+# count the module by its scripts (Shell) and the tiles app (Java) instead
+module/webroot/*.html linguist-detectable=false
+_debug/** linguist-vendored
