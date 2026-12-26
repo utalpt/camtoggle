@@ -7,6 +7,22 @@ if [ -z "$CT_NS" ] && [ "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/n
 fi
 . $MDIR/common.sh
 T=/data/local/tmp/.ctm; mkdir -p $T $PACKS
+# one change at a time: two commands at once (a removal started twice, the WebUI reading the tiles during an import) shared
+# the same temp files and could leave the tiles list empty. ct_lock [try]: waits up to 60 s, "try" gives up at once.
+LK=$CT_HOME/.lock
+ct_lock() {
+  _w=0
+  while ! mkdir $LK 2>/dev/null; do
+    _p=$(cat $LK/pid 2>/dev/null)
+    if [ -n "$_p" ] && [ ! -d /proc/$_p ]; then rm -rf $LK; continue; fi   # its owner is gone
+    [ "$1" = try ] && return 1
+    _w=$((_w + 1)); [ $_w -gt 15 ] && [ -z "$_p" ] && { rm -rf $LK; continue; }   # killed before it wrote its pid
+    [ $_w -gt 300 ] && { echo "! another camtoggle command is still running - try again"; exit 1; }
+    sleep 0.2
+  done
+  echo $$ > $LK/pid; trap '[ "${BASHPID:-$$}" = $$ ] && rm -rf $LK' EXIT; trap 'exit 1' HUP INT TERM
+}
+case "$1" in import|ovimport|remove|ovremove|delmissing|filedel|tileset|tileadd|tilemove|tileorder|tilewhere|tileicon|tiledel|tilefill|tilesync) ct_lock;; esac
 BB=; for b in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox /data/adb/ap/bin/busybox; do [ -x $b ] && BB=$b && break; done
 UNZIP="unzip"; command -v unzip >/dev/null 2>&1 || UNZIP="$BB unzip"
 # quick scan: the usual places for mods (Browse storage reaches everything else). Zips over 1 GB (ROMs, backups) are skipped.
@@ -69,6 +85,7 @@ tile_prune() {
   [ -f $CT_HOME/tiles.conf ] || return 0
   tile_list | while IFS= read -r d; do case "$d" in sensor:*) echo "$d";; *) [ -d "$d" ] && echo "$d";; esac; done > $T/tp.t
   [ "$(wc -l < $T/tp.t)" = "$(tile_list | wc -l)" ] && { rm -f $T/tp.t; return 0; }
+  log "tiles: $(tile_list | wc -l) -> $(wc -l < $T/tp.t) (their mod or overlay is gone)"
   tile_save $T/tp.t
   [ -f $CT_HOME/tile_icons ] && { while IFS="$(printf '\t')" read -r k i; do case "$k" in sensor:*) ;; *) [ -d "$k" ] || continue;; esac
     printf '%s\t%s\n' "$k" "$i"; done < $CT_HOME/tile_icons > $T/ti.t; mv -f $T/ti.t $CT_HOME/tile_icons; }
@@ -84,26 +101,27 @@ tile_save() { mv -f $1 $CT_HOME/tiles.conf; tile_sync; }
 # or by its camtoggle module) switches the new one instead
 # with root the tile also goes straight into the quick settings grid (secure setting sysui_qs_tiles, read live by
 # SystemUI): qs_add <slot> puts custom(com.camtoggle.tiles/.T<slot>) after the last camtoggle tile there (else before "edit")
-qs_add() {
+qs_add() {   # qs_add <slot>...
   pm path com.camtoggle.tiles >/dev/null 2>&1 || return 0
-  [ "$(tile_where "$(tile_dir $1)")" = widget ] && return 0   # this tile is only on the home screen widget
-  _c="custom(com.camtoggle.tiles/.T$1)"; _try=0
+  _s=; for _k in "$@"; do [ "$(tile_where "$(tile_dir $_k)")" = widget ] || _s="$_s $_k"; done   # not the widget-only ones
+  [ -n "$_s" ] || return 0; _try=0
   # SystemUI can rewrite the list right after the tile's component is enabled (pm enable): wait for it, write,
   # check a second later and write again if it was overwritten
   sleep 1
-  while [ $_try -lt 3 ]; do _try=$((_try + 1))
+  while :; do
     _l=$(settings get secure sysui_qs_tiles 2>/dev/null)
-    case "$_l" in ''|null) log "quick settings: no sysui_qs_tiles list on this system - tile $1 not added to the grid"; return 0;;
-      *"$_c"*) [ $_try -gt 1 ] && log "quick settings: tile $1 is in the grid"; return 0;; esac
-    _v=$(echo "$_l" | awk -v c="$_c" -F, '{ for (i = 1; i <= NF; i++) if (index($i, "custom(com.camtoggle.tiles/") == 1) last = i
+    case "$_l" in ''|null) log "quick settings: no sysui_qs_tiles list on this system - tile$_s not added to the grid"; return 0;; esac
+    _m=; for _k in $_s; do case ",$_l," in *",custom(com.camtoggle.tiles/.T$_k),"*) ;; *) _m="$_m${_m:+,}custom(com.camtoggle.tiles/.T$_k)";; esac; done
+    [ -n "$_m" ] || { [ $_try -gt 0 ] && log "quick settings: tile$_s in the grid"; return 0; }
+    [ $_try -lt 3 ] || { log "quick settings: still not in the grid: $_m - SystemUI keeps its own list"; return 0; }
+    _try=$((_try + 1))
+    _v=$(echo "$_l" | awk -v c="$_m" -F, '{ for (i = 1; i <= NF; i++) if (index($i, "custom(com.camtoggle.tiles/") == 1) last = i
       at = last; if (!at) { for (i = 1; i <= NF; i++) if ($i == "edit") at = i - 1; if (!at) at = NF }
       o = ""; if (at == 0) o = c; for (i = 1; i <= NF; i++) { o = o (o == "" ? "" : ",") $i; if (i == at) o = o "," c } print o }')
     [ -n "$_v" ] || { log "quick settings: could not build the new list"; return 0; }
     _e=$(settings put secure sysui_qs_tiles "$_v" 2>&1) || log "quick settings: write failed: $_e"
-    log "quick settings: tile $1 written to the grid (try $_try)"; sleep 1
+    log "quick settings: written to the grid (try $_try): $_m"; sleep 1
   done
-  case "$(settings get secure sysui_qs_tiles 2>/dev/null)" in *"$_c"*) log "quick settings: tile $1 is in the grid";;
-    *) log "quick settings: tile $1 still not in the grid - SystemUI keeps its own list";; esac
 }
 tile_auto() {
   _new=$1; shift
@@ -147,7 +165,7 @@ tile_stat() {
     *) echo "T	#0a0e20	#00f0ff	#39ff88	#6f87a8	#ff3b5c	#d8f6ff	#6f87a8	1";;
   esac
   echo "O	$(cset CT_PILL 92)"; echo "W	$(cset CT_PILLW 0)"   # opacity %, width % of the screen (0 = fit the text)   # pill background opacity, % (Settings → Quick settings tiles)
-  k=0; tile_list > $T/tl.r; [ -n "$1" ] || n=$TMAX
+  k=0; tile_list > $T/tl.r.$$; [ -n "$1" ] || n=$TMAX
   while [ $k -lt ${n:-999} ]; do k=$((k + 1)); IFS= read -r d || { [ -n "$1" ] && break; d=; }
     [ -n "$1" ] && [ "$k" != "$1" ] && continue
     case "$d" in sensor:*) e=$(sm_get "${d#sensor:}")
@@ -159,7 +177,7 @@ tile_stat() {
       printf '%s\t%s\t%s\t+ %s\t%s\t%s\n' $k "$(state $d)" "$(prop_of $d name)" "$(uname_of "$b")" "$(tile_icon "$d")" "$(tile_where "$d")"
     else printf '%s\tnone\t\t\n' $k; fi
     [ -n "$1" ] && break
-  done < $T/tl.r; rm -f $T/tl.r
+  done < $T/tl.r.$$; rm -f $T/tl.r.$$
 }
 validov() { for m in $(all_overlays); do [ "$m" = "$1" ] && return 0; done; echo "! unknown overlay: $1"; exit 1; }
 jfield() { [ -f $1/camtoggle.json ] && sed -n "s/^[[:space:]]*\"$2\"[[:space:]]*:[[:space:]]*\"\(.*\)\"[[:space:]]*,\{0,1\}[[:space:]]*$/\1/p" $1/camtoggle.json | head -1; }
@@ -225,7 +243,7 @@ map_files() {
     r=$rel
     case "$r" in files/*|root/*) r=${r#*/};; esac
     case "$r" in system/vendor/*|system/odm/*|system/product/*|system/system_ext/*) r=${r#system/};; esac
-    bn=${r##*/}; nn=$(adapt_name "$bn"); [ -n "$nn" ] && echo "  ↻ $bn -> $nn (this phone's module)"; [ -n "$nn" ] || nn=$bn
+    bn=${r##*/}; nn=$(adapt_name "$bn"); [ -n "$nn" ] && say "  ↻ $bn -> $nn (this phone's module)"; [ -n "$nn" ] || nn=$bn
     t=
     case "$r" in
       odm/*|vendor/*|product/*|system_ext/*|system/*) d=/${r%/*}; t=$d/$nn;;
@@ -233,12 +251,12 @@ map_files() {
          [ "$(printf '%s\n' "$m" | grep -c .)" = 1 ] || m=
          if [ -z "$m" ]; then
            m=$(for d in /odm/lib64/camera /odm/etc/camera /vendor/lib64/camera /vendor/etc/camera /odm/lib64 /vendor/lib64 /vendor/lib64/hw /odm/etc /vendor/etc; do [ -f "$d/$nn" ] && echo "$d/$nn"; done)
-           [ "$(printf '%s\n' "$m" | grep -c .)" = 1 ] || { [ -n "$m" ] && echo "! $rel: found in several places - put it in a folder path (odm/... or vendor/...)"; m=; }
+           [ "$(printf '%s\n' "$m" | grep -c .)" = 1 ] || { [ -n "$m" ] && say "! $rel: found in several places - put it in a folder path (odm/... or vendor/...)"; m=; }
          fi
          t=$m;;
     esac
-    [ -n "$t" ] || { echo "  ⚠ $rel: no matching file on the phone - skipped"; continue; }
-    [ -f "$t" ] || { echo "  ⚠ $rel -> $t does not exist on this ROM - skipped"; continue; }
+    [ -n "$t" ] || { say "  ⚠ $rel: no matching file on the phone - skipped"; continue; }
+    [ -f "$t" ] || { say "  ⚠ $rel -> $t does not exist on this ROM - skipped"; continue; }
     mkdir -p "$2${t%/*}" && cp "$1/$rel" "$2$t" && echo "  $bn -> $t"
   done
 }
@@ -437,7 +455,8 @@ set)   # set <key> <value> - only known keys and values
     *) echo "! unknown setting"; exit 1;;
   esac
   mkdir -p $CT_HOME; touch $CT_HOME/settings.conf
-  grep -v "^$k=" $CT_HOME/settings.conf > $T/set.t; echo "$k=$3" >> $T/set.t; cat $T/set.t > $CT_HOME/settings.conf; rm -f $T/set.t
+  grep -a '^CT_[A-Z_]*=' $CT_HOME/settings.conf | grep -av "^$k=" > $T/set.t;   # only valid lines are kept
+  echo "$k=$3" >> $T/set.t; cat $T/set.t > $CT_HOME/settings.conf; rm -f $T/set.t
   echo "- $2 = $3"
   ;;
 cammods)   # camera modules of this phone: [{idx,pos,vendor,sensor,base}]
@@ -569,11 +588,12 @@ tiletap)   # tiletap <slot>: what a tile does when tapped (0 = back to stock)
   ;;
 tiles)   # tiles setup for the WebUI
   ap=false; pm path com.camtoggle.tiles >/dev/null 2>&1 && ap=true
-  if $ap; then   # app (re)installed by hand: enabled tiles reset to the app's defaults - sync them again
+  ct_lock try && lk=1 || lk=
+  if $ap && [ -n "$lk" ]; then   # app (re)installed by hand: enabled tiles reset to the app's defaults - sync them again
     u=$(dumpsys package com.camtoggle.tiles 2>/dev/null | sed -n 's/.*lastUpdateTime=//p' | head -1)
     [ "$u" = "$(cat $CT_HOME/.tiles_upd 2>/dev/null)" ] || { rm -f $CT_HOME/.tiles_on; tile_sync >/dev/null; echo "$u" > $CT_HOME/.tiles_upd; }
   fi
-  tile_prune >/dev/null 2>&1
+  [ -n "$lk" ] && tile_prune >/dev/null 2>&1
   printf '{"app":%s,"apk":%s,"max":%s,"slots":[' $ap "$([ -f $MDIR/tiles.apk ] && echo true || echo false)" $TMAX
   c=; for d in $(tile_list); do printf '%s"%s"' "$c" "$(j "$d")"; c=,; done; printf '],"icons":['
   c=; for d in $(tile_list); do i=$(tile_icon "$d"); printf '%s"%s"' "$c" "${i:-default}"; c=,; done; printf '],"where":['
@@ -601,16 +621,19 @@ tilewhere)   # tilewhere <slot> <both|qs|widget>: where this tile shows (quick s
   [ "$3" = both ] || printf '%s\t%s\n' "$d" "$3" >> $T/tw.t; mv -f $T/tw.t $CT_HOME/tile_where
   tile_sync; tiles_push
   # back into the quick settings grid: in the background (it waits for SystemUI, ~2 s) - the WebUI waits for this command
-  [ "$3" = widget ] || ( qs_add "$2" ) </dev/null >/dev/null 2>&1 &
+  [ "$3" = widget ] || ( trap - EXIT; qs_add "$2" ) </dev/null >/dev/null 2>&1 &
   echo "- tile $2: $(case $3 in both) echo "quick settings + widget";; qs) echo "quick settings only";; *) echo "widget only";; esac)";;
 tileicon)   # tileicon <slot> <icon from TICONS>
   case " $TICONS " in *" $3 "*) ;; *) echo "! unknown icon: $3"; exit 1;; esac
   d=$(tile_dir "$2"); [ -n "$d" ] || { echo "! tile $2 is not set"; exit 1; }
   touch $CT_HOME/tile_icons; awk -F'\t' -v k="$d" '$1 != k' $CT_HOME/tile_icons > $T/ti.t
   [ "$3" = default ] || printf '%s\t%s\n' "$d" "$3" >> $T/ti.t; mv -f $T/ti.t $CT_HOME/tile_icons; echo "- tile $2: icon $3"; tiles_push;;
-tiledel) tile_list | awk -v k="$2" 'NR != k' > $T/tl.t; tile_save $T/tl.t; echo "- tile removed";;
-tilefill) { for m in $(units); do echo $m; for o in $(overlays_of $m); do echo $o; done; done; } | head -$TMAX > $T/tl.t; tile_save $T/tl.t
-  echo "- $(wc -l < $CT_HOME/tiles.conf) tile(s)";;
+tiledel) tile_list | awk -v k="$2" 'NR != k' > $T/tl.t; log "tile $2 removed: $(tile_dir "$2")"; tile_save $T/tl.t; echo "- tile removed";;
+tilefill) { for m in $(units); do echo $m; for o in $(overlays_of $m); do echo $o; done; done; tile_list | grep "^sensor:"; } | head -$TMAX > $T/tl.t; tile_save $T/tl.t
+  n=$(tile_list | wc -l); log "tiles rebuilt: $n"
+  # all of them into the quick settings grid too, in the background (it waits for SystemUI)
+  [ $n -gt 0 ] && ( trap - EXIT; qs_add $(seq 1 $n); tiles_push ) </dev/null >/dev/null 2>&1 &
+  echo "- $n tile(s)";;
 tilesync) tile_sync; echo "- tiles in sync";;
 tileapp)   # (re)install the tiles app shipped in the module
   [ -f $MDIR/tiles.apk ] || { echo "! no tiles app in this module"; exit 1; }
@@ -654,13 +677,13 @@ importall)   # importall <zip>...: imports each zip in turn (WebUI: Quick scan �
   ;;
 import)   # import <zip> [update|copy|module|modinstall] [name]: a camtoggle module zip (or old .ctpack) as it is, or an original file-replacing mod converted
            # module = a camtoggle module zip in /sdcard/camtoggle/converted (for the root manager's action button), modinstall = also installed
-  f=$2; mode=${3:-update}; nn=$(printf '%s' "$4" | tr -d '\r\n' | cut -c1-80); [ -f "$f" ] || { echo "! file not found: $f"; exit 1; }
+  f=$2; mode=${3:-update}; nn=$(printf '%s' "$4" | tr -d '\r\n' | cut -c1-80); [ -f "$f" ] || { say "! file not found: $f"; exit 1; }
   X=$T/imp/x; U=$T/imp/u; rm -rf $T/imp; mkdir -p $X $U
-  $UNZIP -o -q "$f" -d $X || { echo "! not a valid zip"; rm -rf $T/imp; exit 1; }
+  $UNZIP -o -q "$f" -d $X || { say "! not a valid zip"; rm -rf $T/imp; exit 1; }
   gp() { sed -n "s/^$1=//p" $X/module.prop 2>/dev/null | head -1 | tr -d '\r'; }
   oid=$(gp id); conv=0
   if [ ! -f $X/module.prop ]; then   # loose camera files (how mods are often shared): mapped by name, like an overlay
-    echo "- zip with loose files: matching them to the phone"
+    say "- zip with loose files: matching them to the phone"
     mkdir -p $U/files; map_files $X $U/files
     zn=${f##*/}; zn=${zn%.*}; i=$(printf '%s' "$zn" | sed 's/[^A-Za-z0-9._-]/_/g' | cut -c1-60)
     printf 'id=%s\nname=%s\nversion=\nversionCode=1\nauthor=\ndescription=[⚪ OFF]\\nImported from %s.\n' "$i" "$zn" "${f##*/}" > $U/module.prop
@@ -671,60 +694,64 @@ import)   # import <zip> [update|copy|module|modinstall] [name]: a camtoggle mod
     for k in module.prop props camtoggle.conf camtoggle.json orig_id; do [ -f $X/$k ] && cp $X/$k $U/; done
     i=$oid; adapt_tree $U/files
   else   # original mod: root/<partition>/... and system/{vendor,odm,product,system_ext}/... -> files/<partition>/...
-    conv=1; echo "- original mod: converting it on the phone"
+    conv=1; say "- original mod: converting it on the phone"
     if [ -d $X/root ]; then for p in $X/root/*; do [ -d "$p" ] || continue; mkdir -p "$U/files/${p##*/}"; cp -a "$p/." "$U/files/${p##*/}/"; done; fi
     if [ -d $X/system ]; then for p in $X/system/*; do
       [ -e "$p" ] || continue; n=${p##*/}
       case $n in vendor|odm|product|system_ext) mkdir -p "$U/files/$n"; cp -a "$p/." "$U/files/$n/";; *) mkdir -p $U/files/system; cp -a "$p" $U/files/system/;; esac
     done; fi
     mkdir -p $U/files; adapt_tree $U/files
-    [ -n "$(find $U/files -name .replace)" ] && echo "  ⚠ .replace folders are not supported: only the files inside are used"
-    [ -n "$(find $U/files -type l)" ] && echo "  ⚠ symlinks are not supported: skipped"
+    [ -n "$(find $U/files -name .replace)" ] && say "  ⚠ .replace folders are not supported: only the files inside are used"
+    [ -n "$(find $U/files -type l)" ] && say "  ⚠ symlinks are not supported: skipped"
     find $U/files \( -name .replace -o -type l -o -type c -o -type b -o -type p \) -exec rm -f {} + 2>/dev/null
     find $U/files -type d -empty -delete 2>/dev/null
     real() { [ -f "$1" ] && grep -v '^[[:space:]]*#' "$1" | grep -v '^#!/' | grep -q '[^[:space:]]'; }
-    for sc in post-fs-data.sh service.sh action.sh boot-completed.sh post-mount.sh; do real $X/$sc && echo "  ⚠ $sc has its own logic - it is NOT run (check the mod works without it)"; done
+    for sc in post-fs-data.sh service.sh action.sh boot-completed.sh post-mount.sh; do real $X/$sc && say "  ⚠ $sc has its own logic - it is NOT run (check the mod works without it)"; done
     if [ -f $X/customize.sh ] && grep -v '^[[:space:]]*#' $X/customize.sh | grep -v '^[[:space:]]*$' | \
        grep -Evq '^[[:space:]]*(\. .*kitsune\.sh"?|check_if_need_kitsune|check_valid_module|REQUIRED_KITSUNE_MAGISK=.*|SKIPUNZIP=0|REPLACE=""|REMOVE="")[[:space:]]*$'; then
-      echo "  ⚠ customize.sh has its own install logic - it is NOT run"; fi
-    [ -d $X/zygisk ] && [ -n "$(find $X/zygisk -name '*.so')" ] && echo "  ⚠ zygisk libraries are not supported"
-    [ -d $X/early-mount ] && [ -n "$(find $X/early-mount -type f ! -name example.rc)" ] && echo "  ⚠ early-mount files are not supported"
-    real $X/sepolicy.rule && echo "  ⚠ sepolicy.rule is not applied"
+      say "  ⚠ customize.sh has its own install logic - it is NOT run"; fi
+    [ -d $X/zygisk ] && [ -n "$(find $X/zygisk -name '*.so')" ] && say "  ⚠ zygisk libraries are not supported"
+    [ -d $X/early-mount ] && [ -n "$(find $X/early-mount -type f ! -name example.rc)" ] && say "  ⚠ early-mount files are not supported"
+    real $X/sepolicy.rule && say "  ⚠ sepolicy.rule is not applied"
     [ -f $X/system.prop ] && grep -v '^[[:space:]]*#' $X/system.prop | tr -d '\r' | grep = > $U/props
     [ -s $U/props ] || rm -f $U/props
     i=$oid
-    bm=1; [ -n "$(find $U/files -path '*/hw/*' -type f)" ] && { bm=0; echo "  ⚠ replaces HAL libs in hw/: every boot starts OFF (Boot: auto turns it on)"; }
+    bm=1; [ -n "$(find $U/files -path '*/hw/*' -type f)" ] && { bm=0; say "  ⚠ replaces HAL libs in hw/: every boot starts OFF (Boot: auto turns it on)"; }
     printf 'id=%s\nname=%s\nversion=%s\nversionCode=%s\nauthor=%s\ndescription=[⚪ OFF]\\nConverted by the camtoggle manager.\n' \
       "$i" "$(gp name)" "$(gp version)" "$(gp versionCode)" "$(gp author)" > $U/module.prop
     printf '# 1 = mount again at boot if it was ON, 0 = every boot starts OFF\nBOOTMOUNT=%s\nCAMPKGS="com.android.camera com.motioncam.pro com.motioncam.pro.labs"\n' $bm > $U/camtoggle.conf
     echo "$oid" > $U/orig_id
   fi
   # ROM files never have spaces in their names: such files are leftovers (e.g. "file (2).xml")
-  find $U/files -type f -name '* *' 2>/dev/null | while IFS= read -r x; do echo "  ⚠ ${x##*/}: name with spaces, not a ROM file - skipped"; rm -f "$x"; done
+  find $U/files -type f -name '* *' 2>/dev/null | while IFS= read -r x; do say "  ⚠ ${x##*/}: name with spaces, not a ROM file - skipped"; rm -f "$x"; done
   n=$(find $U/files -type f 2>/dev/null | wc -l)
-  [ "$n" -gt 0 ] || { echo "! no files to mount - this mod does not replace camera files, not imported"; rm -rf $T/imp; exit 1; }
+  [ "$n" -gt 0 ] || { say "! no files to mount - this mod does not replace camera files, not imported"; rm -rf $T/imp; exit 1; }
   echo "${f##*/}" > $U/source
   r=$(pick_id "$f" "$oid"); i=$(echo "$r" | cut -d'|' -f1)
   case "$(echo "$r" | cut -d'|' -f2)" in
     1) setmp $U "$i" "$(zname "$f")"
-       case "$oid" in ""|example|stockmod|module|test) ;; *) echo "- id '$oid' is already used by another mod: this one is '$(zname "$f")' (id $i)";; esac;;
-    2) setmp $U "$i" "$(uname_of $PACKS/$i)"; echo "- same zip as '$(uname_of $PACKS/$i)': updating it";;
+       case "$oid" in ""|example|stockmod|module|test) ;; *) say "- id '$oid' is already used by another mod: this one is '$(zname "$f")' (id $i)";; esac;;
+    2) setmp $U "$i" "$(uname_of $PACKS/$i)"; say "- same zip as '$(uname_of $PACKS/$i)': updating it";;
     *) setmp $U "$i";;
   esac
-  for x in $(find $U/files/system -name '*.so' 2>/dev/null); do echo "  ⚠ ${x##*/}: a system library, also loaded by apps - only camera / media services are restarted, the rest use it after a reboot"; done
+  for x in $(find $U/files/system -name '*.so' 2>/dev/null); do x=${x##*/}
+    service_lib $x && continue   # e.g. libmediaplayerservice.so: works in mediaserver, which is restarted
+    if grep -q "/$x" /proc/$(pidof zygote64 2>/dev/null | awk '{ print $1 }')/maps 2>/dev/null; then say "  - $x also runs inside the camera app: with this mod ON it opens about 1 s slower (no reboot needed)"
+    else say "  ⚠ $x: a system library - the camera services use it at once, apps may keep the phone's own"; fi
+  done
   if [ "$mode" = module ] || [ "$mode" = modinstall ]; then mod_out; exit $?; fi
   if [ "$mode" = copy ] && [ -d $PACKS/$i ]; then   # keep both: a new id and a name that shows the zip
     zn=${f##*/}; zn=${zn%.*}; b="${i}_$(printf '%s' "$zn" | sed 's/[^A-Za-z0-9._-]/_/g' | cut -c1-40)"; ni=$b; k=2
     while [ -d $PACKS/$ni ]; do ni="${b}_$k"; k=$((k + 1)); done
     on=$(sed -n 's/^name=//p' $U/module.prop | head -1)
     awk -v i="$ni" -v n="$on · $zn" '/^id=/ { print "id=" i; next } /^name=/ { print "name=" n; next } { print }' $U/module.prop > $U/mp.t && mv $U/mp.t $U/module.prop
-    echo "- kept the existing mod: this one is imported as '${nn:-$on · $zn}'"; i=$ni
+    say "- kept the existing mod: this one is imported as '${nn:-$on · $zn}'"; i=$ni
   fi
   [ -n "$nn" ] && awk -v n="$nn" '/^name=/ { print "name=" n; next } { print }' $U/module.prop > $U/mp.t && mv $U/mp.t $U/module.prop
-  case "$i" in ""|*[!A-Za-z0-9._-]*) echo "! invalid id '$i'"; rm -rf $T/imp; exit 1;; esac
+  case "$i" in ""|*[!A-Za-z0-9._-]*) say "! invalid id '$i'"; rm -rf $T/imp; exit 1;; esac
   sed -i -e 's/^\(name=.*\) *(toggle)$/\1/' -e 's|^name=camtoggle // |name=|' $U/module.prop
   touch $U/.camtoggle; echo off > $U/state
-  if [ -d $PACKS/$i ] && [ "$(state $PACKS/$i)" = on ]; then echo "! $i is ON - switch it OFF before updating"; rm -rf $T/imp; exit 1; fi
+  if [ -d $PACKS/$i ] && [ "$(state $PACKS/$i)" = on ]; then say "! $i is ON - switch it OFF before updating"; rm -rf $T/imp; exit 1; fi
   ID=$i
   # the same mod installed as a module (camtoggle module, or the original mod) would mount the same files: disable it
   for m in "$MODS/$i" "$MODS/$(cat $U/orig_id 2>/dev/null)"; do
@@ -741,16 +768,17 @@ import)   # import <zip> [update|copy|module|modinstall] [name]: a camtoggle mod
   o=$(cat $PACKS/$i/orig_id 2>/dev/null); tile_auto $PACKS/$i "$MODS/$i" ${o:+"$MODS/$o"}; tiles_push
   ;;
 remove)   # a pack, or a camtoggle module (no partition files: its folder can go at once, no reboot)
+  case "$2" in $PACKS/?*) [ -d "$2" ] || { echo "- already removed"; exit 0; };; esac   # the same removal started twice
   valid "$2"
   if [ "$(kind_of $2)" = module ]; then
     [ -f $2/.camtoggle ] && [ ! -d $2/system ] || { echo "! this module is removed in KernelSU / Magisk"; exit 1; }
     [ "$(state $2)" = on ] && ct_off "$2"
     ID=$(prop_of $2 id); n=$(uname_of $2)
     for p in $(pgrep -f "$2/service.sh" 2>/dev/null); do kill $p 2>/dev/null; done   # its boot loop, if it ran
-    rm -rf "$2" "$OVL/$ID"; tile_prune; log "module removed without a reboot"; echo "- removed $n (refresh the root manager's list)"; exit 0
+    rm -rf "$2" ${ID:+"$OVL/$ID"}; tile_prune; log "module removed without a reboot"; echo "- removed $n (refresh the root manager's list)"; exit 0
   fi
   [ "$(state $2)" = on ] && ct_off "$2"
-  ID=$(prop_of $2 id); n=$(uname_of $2); rm -rf "$2" "$OVL/$ID"; tile_prune; log "pack removed (with its overlays)"; echo "- removed $n"
+  ID=$(prop_of $2 id); n=$(uname_of $2); rm -rf "$2" ${ID:+"$OVL/$ID"}; tile_prune; log "pack removed (with its overlays)"; echo "- removed $n"
   ;;
 job)   # run a slow command in the background (the WebUI bridge blocks while a command runs): prints the job path
   shift; RD=$MDIR/webroot/run; mkdir -p $RD; find $RD -name 'job.*' -mmin +30 -delete 2>/dev/null

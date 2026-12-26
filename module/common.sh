@@ -2,7 +2,7 @@
 # A "unit" is a folder with module.prop, files/ (mirror of /odm, /vendor, ...), state, props, camtoggle.conf, .camtoggle
 # Units: /data/adb/modules/*/.camtoggle (modules) and /data/adb/camtoggle/packs/*/.camtoggle (manager packs)
 # Overlays: /data/adb/camtoggle/overlays/<base id>/<overlay>/.ctoverlay - a few files mounted on top of an ON unit
-CT_ENGINE_VER=18
+CT_ENGINE_VER=20
 CT_HOME=/data/adb/camtoggle
 # use the newest engine on the phone (the manager or a newer module may bring one)
 if [ -z "$CT_DELEGATED" ] && [ -f $CT_HOME/common.sh ]; then
@@ -56,7 +56,7 @@ label() { [ "$(sed -n 's/^description=\(\[[^]]*\]\).*/\1/p' $1/module.prop 2>/de
 NKEY=$CT_HOME/.notify_key
 notify() {   # $1 title, $2 text, $3 = keep (no auto-clear: e.g. "loading…", replaced by the result)
   [ -n "$CT_QUIET" ] && return 0
-  secs=6; [ -f $CT_HOME/settings.conf ] && . $CT_HOME/settings.conf; secs=${CT_NOTIFY_SECS:-$secs}
+  secs=$(cset CT_NOTIFY_SECS 6)   # read, never sourced: the scan folders hold a "|", which the shell would run
   [ "$3" = keep ] && secs=0
   sq=$$.$(date +%s%N); mkdir -p $CT_HOME; echo $sq > $CT_HOME/.nseq   # only the newest post is auto-cleared
   [ -f $NKEY ] && su 2000 -c "cmd notification unsnooze '$(cat $NKEY)'" >/dev/null 2>&1   # else a new post stays hidden
@@ -135,6 +135,40 @@ find_pids() {
     case "$c" in *camera.provider*|/*camera*|/*media*|/*codec*|media.*) echo $p;; *) echo "$c" >> $CT_HOME/.kept;; esac
   done
 }
+# System libraries that also run inside apps (e.g. libsfplugin_ccodec_utils.so): apps get them from zygote, which keeps the
+# copy it loaded at boot, and a root manager may hide the mounts from apps. So while the file in place is not the one zygote
+# has, camera apps are started as a new process (the "wrap.<app>" property) with a copy of that file preloaded. No reboot;
+# such an app opens about 1 s slower. The properties are gone after a reboot. $1 = stop: also close the apps this changes
+APPLIB=/data/local/tmp/ct-lib
+service_lib() { case "$1" in *service.so) return 0;; esac; return 1; }   # runs in a service, which is restarted anyway
+app_libs() {
+  _z=$(pidof zygote64 2>/dev/null | awk '{ print $1 }'); _pl=; _nl=
+  [ -n "$_z" ] || return 0
+  for _n in $({ for _u in $(units) $(all_overlays); do targets $_u; done | sed -n 's|^/system/lib64/\([^/]*\.so\)$|\1|p'; ls $APPLIB 2>/dev/null | grep '\.so$'; } | sort -u); do
+    service_lib $_n && continue; [ -f /system/lib64/$_n ] || continue
+    _m=$(grep "/$_n" /proc/$_z/maps 2>/dev/null | awk '{ print $5 }' | sort -u | tr '\n' ' ')
+    [ -n "$_m" ] || continue; [ "$_m" = "$(stat -Lc %i /system/lib64/$_n) " ] && continue
+    mkdir -p $APPLIB; chmod 755 $APPLIB
+    # copied next to it, then renamed: an app that still has the old copy open is not disturbed
+    cp /system/lib64/$_n $APPLIB/.n && chmod 644 $APPLIB/.n && chcon u:object_r:system_lib_file:s0 $APPLIB/.n && mv -f $APPLIB/.n $APPLIB/$_n || { log "! could not copy $_n for the camera apps"; continue; }
+    _pl="$_pl:$APPLIB/$_n"; _nl="$_nl $_n"
+  done
+  _old=$(cat $CT_HOME/.wrapped 2>/dev/null); _new=; _v="LD_PRELOAD=${_pl#:}"
+  if [ -n "$_pl" ] && [ ${#_v} -gt 91 ]; then log "! too many system libraries for the camera apps, they keep the phone's own:$_nl"; _pl=; fi
+  if [ -n "$_pl" ]; then
+    for _a in $({ echo $CAMPKGS_DEF; for _u in $(units); do conf_of $_u CAMPKGS; done
+        cmd package query-activities --brief -a android.media.action.STILL_IMAGE_CAMERA 2>/dev/null | sed -n 's|^ *\([A-Za-z0-9_.]*\)/.*|\1|p'; } | tr ' ' '\n' | sort -u); do
+      [ -d /data/data/$_a ] || continue
+      case "$(getprop wrap.$_a)" in ""|*$APPLIB/*) ;; *) log "wrap.$_a is already in use, left alone"; continue;; esac
+      setprop wrap.$_a "$_v" && [ "$(getprop wrap.$_a)" = "$_v" ] && _new="$_new $_a"
+    done
+    log "camera apps start with the library in place now:$_nl -$_new"
+  fi
+  for _a in $_old; do case " $_new " in *" $_a "*) ;; *) case "$(getprop wrap.$_a)" in *$APPLIB/*) setprop wrap.$_a "";; esac;; esac; done
+  [ "$1" = stop ] && for _a in $(echo $_old $_new | tr ' ' '\n' | sort -u); do am force-stop $_a >/dev/null 2>&1; done
+  if [ -n "$_new" ]; then echo $_new > $CT_HOME/.wrapped; else rm -f $CT_HOME/.wrapped; rm -rf $APPLIB; fi
+  return 0
+}
 # restart modes: full = camera provider + codec2 + any process using a mod lib (default)
 #                camera = no codec2/media services (a running screen recording survives); none = files only
 RS_SKIPPED=0
@@ -145,13 +179,14 @@ restart() {   # $1 = pid list from find_pids, $2 = force a mode
     log "not restarted (not camera / media, they keep the old library until a reboot): $(sort -u $CT_HOME/.kept | cut -c1-40 | tr '\n' ',' | sed 's/,$//')"
   fi; rm -f $CT_HOME/.kept
   if [ "$mode" = none ]; then
-    [ -n "$1" ] && { RS_SKIPPED=1; touch $CT_HOME/.pending 2>/dev/null; }; log "restart skipped (mode none)"; return 0
+    [ -n "$1" ] && { RS_SKIPPED=1; touch $CT_HOME/.pending 2>/dev/null; }; app_libs; log "restart skipped (mode none)"; return 0
   fi
   # camera apps must close: after a provider restart they keep the old camera details (streams, sizes) until they
   # start again. The one that was in front is opened again once the camera is back (CT_REOPEN, Settings)
   # in front = the resumed activity, or the focused app (still the camera while quick settings are pulled down)
   _f="$(dumpsys activity activities 2>/dev/null | grep -m1 -E "topResumedActivity|mResumedActivity") $(dumpsys window displays 2>/dev/null | grep -m1 -E "mFocusedApp=")"; _ro=
   _fp=$(echo "$_f" | grep -o '[a-z][a-zA-Z0-9_.]*/' | head -1); _fp=${_fp%/}; _fpid=; [ -n "$_fp" ] && _fpid=$(pidof "$_fp" 2>/dev/null | cut -d' ' -f1)
+  app_libs stop
   for a in $CAMPKGS_DEF $(for m in $(units); do conf_of $m CAMPKGS; done | tr ' ' '\n' | sort -u); do
     case "$_f" in *" $a/"*) _ro=$a;; esac
     am force-stop $a >/dev/null 2>&1

@@ -1,5 +1,14 @@
 # camtoggle - changelog
 
+## v6.5.3
+- Mods that replace a system library used inside the camera app now work without a reboot. While such a mod is ON, camera apps open about 1 s slower, and LSPosed modules that change the camera app may not work in it. Tested on the Xiaomi camera, MotionCam and Rawr
+- Fixed: removing mods could empty the tiles list, so the tiles disappeared from Settings and quick settings
+- Rebuild (Settings → Quick settings tiles) also puts the tiles back in the quick settings grid and keeps the sensor mode tiles
+- The import screen stays open when there are warnings, so you can read them; they are also saved in the log
+- Clearer import warnings for system libraries: no more reboot notice for mods that do not need one
+- Fixed: with more than one mods folder set, an error showed up in the log on each switch
+- Help: how to add home screen shortcuts
+
 ## v6.5.2
 - After an update installed from KernelSU Next, its install screen closes by itself (Settings → Action button → Close the action window)
 - The manager is now named "camtoggle - mod manager": KernelSU Next saves its updates as "camtoggle - mod manager-<version>.zip" in Download (the "//" in the old name made it a "camtoggle" folder)
