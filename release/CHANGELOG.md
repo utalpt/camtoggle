@@ -1,5 +1,10 @@
 # camtoggle - changelog
 
+## v6.6
+- New: Apps without mods (Settings). Choose the camera apps that should never run with a mod, e.g. one you are testing. If one of them opens the camera while a mod is on, the mod is turned off, the camera restarts and the app opens again (about 7 s on the Xiaomi 17 Ultra). The mod stays off until you turn it on. Sensor modes are not changed
+- Fixed: after reordering the tiles, a tile could keep the icon of the mod that was in that place before
+- Fixed: camera apps with more than one launcher icon (e.g. Rawr) did not open again after a switch, an empty "Complete action using" window showed up instead
+
 ## v6.5.3
 - Mods that replace a system library used inside the camera app now work without a reboot. While such a mod is ON, camera apps open about 1 s slower, and LSPosed modules that change the camera app may not work in it. Tested on the Xiaomi camera, MotionCam and Rawr
 - Fixed: removing mods could empty the tiles list, so the tiles disappeared from Settings and quick settings

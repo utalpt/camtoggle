@@ -175,7 +175,7 @@ public abstract class Base extends TileService {
 
     /* the icon picked for this tile's mod in the manager (Settings → Quick settings tiles): camera, crop, video;
        empty = the default camera */
-    String iconName = "";
+    String iconName = null;   // null = not drawn yet: quick settings keeps the icon this slot had before (after a reorder, another mod's)
     void icon(String n) {
         if (n == null) n = "";
         if (n.equals(iconName)) return;

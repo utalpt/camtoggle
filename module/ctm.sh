@@ -22,7 +22,7 @@ ct_lock() {
   done
   echo $$ > $LK/pid; trap '[ "${BASHPID:-$$}" = $$ ] && rm -rf $LK' EXIT; trap 'exit 1' HUP INT TERM
 }
-case "$1" in import|ovimport|remove|ovremove|delmissing|filedel|tileset|tileadd|tilemove|tileorder|tilewhere|tileicon|tiledel|tilefill|tilesync) ct_lock;; esac
+case "$1" in import|ovimport|remove|ovremove|delmissing|filedel|tileset|tileadd|tilemove|tileorder|tilewhere|tileicon|tiledel|tilefill|tilesync|nomodsgo) ct_lock;; esac
 BB=; for b in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox /data/adb/ap/bin/busybox; do [ -x $b ] && BB=$b && break; done
 UNZIP="unzip"; command -v unzip >/dev/null 2>&1 || UNZIP="$BB unzip"
 # quick scan: the usual places for mods (Browse storage reaches everything else). Zips over 1 GB (ROMs, backups) are skipped.
@@ -555,13 +555,48 @@ smco)   # smco <mode id> <0|1>: may this sensor mode stay ON together with a mod
 sensor)   # sensor <mode id | auto>
   case "$2" in auto|off|"") sm_apply "";; *) sm_apply "$2";; esac; r=$?; mgr_status; tiles_push; exit $r
   ;;
+nomods)   # the camera apps of this phone, and which ones always run without mods: [{pkg,on}]
+  printf '['; c=; for a in $(cam_apps); do printf '%s{"pkg":"%s","on":%s}' "$c" "$a" "$(grep -qxF $a $NOMODS 2>/dev/null && echo true || echo false)"; c=,; done; printf ']\n';;
+nomodsset)   # nomodsset <package> <0|1>
+  case "$2" in ''|*[!A-Za-z0-9_.]*) echo "! bad package"; exit 1;; esac; case "$3" in 0|1) ;; *) echo "! bad value"; exit 1;; esac
+  { grep -vxF "$2" $NOMODS 2>/dev/null; [ "$3" = 1 ] && echo "$2"; } > $T/nm.t; cat $T/nm.t > $NOMODS; rm -f $T/nm.t; [ -s $NOMODS ] || rm -f $NOMODS
+  log "apps without mods: $2 $([ "$3" = 1 ] && echo added || echo removed)"; guard_sync; echo "- $2 = $3";;
+guard)   # started by guard_sync (its own session): waits for an app without mods to open the camera
+  echo $$ > $CT_HOME/.guard; log "guard: watching for $(wc -l < $NOMODS | tr -d ' ') app(s) without mods"
+  using() { dumpsys media.camera 2>/dev/null | grep -o 'Client Package Name: [A-Za-z0-9_.]*' | sed 's/.*: //' | grep -qxF "$1"; }
+  # the switch runs in a session of its own and stops this guard first
+  hit() { log "guard: $1 opened the camera with a mod ON"; setsid sh "$MDIR/ctm.sh" nomodsgo "$1" </dev/null >/dev/null 2>&1 & sleep 30; }
+  seen() { for a in $(cat $NOMODS); do using $a && hit $a; done; }
+  seen; ( sleep 3; seen ) &   # already open when the mod went ON, or opened just before the log below is read
+  while :; do
+    # CameraService::connect call (PID 3574 "com.agc.gcam96", camera ID 4) and Camera API version 2
+    logcat -T 1 -v brief -s CameraService:I 2>/dev/null | while IFS= read -r l; do
+      case "$l" in *"connect call (PID "*) ;; *) continue;; esac
+      a=${l#*\"}; a=${a%%\"*}; grep -qxF "$a" $NOMODS 2>/dev/null || continue
+      # the log can start with an old line: go on only if the app really has the camera now
+      n=0; while [ $n -lt 5 ]; do using "$a" && { hit "$a"; break; }; sleep 0.3; n=$((n + 1)); done
+    done
+    sleep 2
+  done;;
+nomodsgo)   # nomodsgo <package>: back to stock, then that app opens again
+  grep -qxF "$2" $NOMODS 2>/dev/null || exit 0
+  any_on || exit 0
+  w=$(cat $CT_HOME/.switching 2>/dev/null); sw_mark; guard_stop   # marked first, so service.sh does not start the guard again meanwhile
+  # closed at once: nothing is taken with the mod while the switch runs
+  CT_FRONT="$(dumpsys activity activities 2>/dev/null | grep -m1 -E "topResumedActivity|mResumedActivity")"; am force-stop $2 >/dev/null 2>&1; k=0
+  while [ $k -lt 20 ]; do [ -n "$w" ] && [ "$w" != $$ ] && [ -d /proc/$w ] || break; sleep 1; k=$((k + 1)); done   # another switch is running
+  n=; for m in $(units); do [ "$(state $m)" = on ] && n=$(uname_of $m); done
+  notify "⏳ $n" "Turning it off: this camera app runs without mods…" keep &
+  CT_CLOSE=$2; ct_stock
+  notify "⚪ $n OFF" "This camera app runs without mods (Settings → Apps without mods)."
+  ct_buzz done; mgr_status; tiles_push;;
 stamp)   # cheap fingerprint of every mod / overlay state: the WebUI polls it to see switches made elsewhere (tiles, action button)
   { grep -H . $MODS/*/state $PACKS/*/state $OVL/*/*/state 2>/dev/null; sm_cur; } | md5sum | cut -c1-12;;
 tilestat) tile_stat;;   # for the tiles app (see tile_stat)
 tilego)   # tilego <slot>: what a tile tap runs, in one root call: state for the app's pill, then the switch, then the new state
   ( cmd statusbar collapse >/dev/null 2>&1 & )   # close quick settings at once (in the background: it takes ~0.3 s)
   tile_stat "$2"; echo "@go"
-  sh "$MDIR/ctm.sh" tiletap "$2"; r=$?
+  sh "$MDIR/ctm.sh" tiletap "$2"; r=$?; guard_sync
   echo "@end"; tile_stat; exit $r
   ;;
 tiletap)   # tiletap <slot>: what a tile does when tapped (0 = back to stock)
@@ -613,7 +648,7 @@ tileorder)   # tileorder <slot> <slot> ...: the tiles in this new order (drag an
   tile_list > $T/to.t; : > $T/tl.t
   for k in "$@"; do case "$k" in ''|*[!0-9]*) echo "! bad slot"; exit 1;; esac; sed -n "${k}p" $T/to.t >> $T/tl.t; done
   [ "$(sort $T/tl.t | uniq | wc -l)" = "$n" ] || { echo "! bad order"; rm -f $T/to.t $T/tl.t; exit 1; }
-  rm -f $T/to.t; tile_save $T/tl.t; echo "- tiles reordered";;
+  rm -f $T/to.t; tile_save $T/tl.t; echo "- tiles reordered"; tiles_push;;
 tilewhere)   # tilewhere <slot> <both|qs|widget>: where this tile shows (quick settings, the home screen widget, both)
   case "$3" in both|qs|widget) ;; *) echo "! where: both, qs or widget"; exit 1;; esac
   d=$(tile_dir "$2"); [ -n "$d" ] || { echo "! tile $2 is not set"; exit 1; }
@@ -628,7 +663,7 @@ tileicon)   # tileicon <slot> <icon from TICONS>
   d=$(tile_dir "$2"); [ -n "$d" ] || { echo "! tile $2 is not set"; exit 1; }
   touch $CT_HOME/tile_icons; awk -F'\t' -v k="$d" '$1 != k' $CT_HOME/tile_icons > $T/ti.t
   [ "$3" = default ] || printf '%s\t%s\n' "$d" "$3" >> $T/ti.t; mv -f $T/ti.t $CT_HOME/tile_icons; echo "- tile $2: icon $3"; tiles_push;;
-tiledel) tile_list | awk -v k="$2" 'NR != k' > $T/tl.t; log "tile $2 removed: $(tile_dir "$2")"; tile_save $T/tl.t; echo "- tile removed";;
+tiledel) tile_list | awk -v k="$2" 'NR != k' > $T/tl.t; log "tile $2 removed: $(tile_dir "$2")"; tile_save $T/tl.t; echo "- tile removed"; tiles_push;;
 tilefill) { for m in $(units); do echo $m; for o in $(overlays_of $m); do echo $o; done; done; tile_list | grep "^sensor:"; } | head -$TMAX > $T/tl.t; tile_save $T/tl.t
   n=$(tile_list | wc -l); log "tiles rebuilt: $n"
   # all of them into the quick settings grid too, in the background (it waits for SystemUI)

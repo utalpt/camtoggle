@@ -2,7 +2,7 @@
 # A "unit" is a folder with module.prop, files/ (mirror of /odm, /vendor, ...), state, props, camtoggle.conf, .camtoggle
 # Units: /data/adb/modules/*/.camtoggle (modules) and /data/adb/camtoggle/packs/*/.camtoggle (manager packs)
 # Overlays: /data/adb/camtoggle/overlays/<base id>/<overlay>/.ctoverlay - a few files mounted on top of an ON unit
-CT_ENGINE_VER=20
+CT_ENGINE_VER=23
 CT_HOME=/data/adb/camtoggle
 # use the newest engine on the phone (the manager or a newer module may bring one)
 if [ -z "$CT_DELEGATED" ] && [ -f $CT_HOME/common.sh ]; then
@@ -140,6 +140,12 @@ find_pids() {
 # has, camera apps are started as a new process (the "wrap.<app>" property) with a copy of that file preloaded. No reboot;
 # such an app opens about 1 s slower. The properties are gone after a reboot. $1 = stop: also close the apps this changes
 APPLIB=/data/local/tmp/ct-lib
+# installed camera apps: the known ones, the mods' own lists, and every app that says it can be opened as a camera
+cam_apps() {
+  { echo $CAMPKGS_DEF; for _u in $(units); do conf_of $_u CAMPKGS; done
+    cmd package query-activities --brief -a android.media.action.STILL_IMAGE_CAMERA 2>/dev/null | sed -n 's|^ *\([A-Za-z0-9_.]*\)/.*|\1|p'; } | tr ' ' '\n' | sort -u |
+  while read _a; do [ -n "$_a" ] && [ -d /data/data/$_a ] && echo $_a; done
+}
 service_lib() { case "$1" in *service.so) return 0;; esac; return 1; }   # runs in a service, which is restarted anyway
 app_libs() {
   _z=$(pidof zygote64 2>/dev/null | awk '{ print $1 }'); _pl=; _nl=
@@ -156,24 +162,43 @@ app_libs() {
   _old=$(cat $CT_HOME/.wrapped 2>/dev/null); _new=; _v="LD_PRELOAD=${_pl#:}"
   if [ -n "$_pl" ] && [ ${#_v} -gt 91 ]; then log "! too many system libraries for the camera apps, they keep the phone's own:$_nl"; _pl=; fi
   if [ -n "$_pl" ]; then
-    for _a in $({ echo $CAMPKGS_DEF; for _u in $(units); do conf_of $_u CAMPKGS; done
-        cmd package query-activities --brief -a android.media.action.STILL_IMAGE_CAMERA 2>/dev/null | sed -n 's|^ *\([A-Za-z0-9_.]*\)/.*|\1|p'; } | tr ' ' '\n' | sort -u); do
-      [ -d /data/data/$_a ] || continue
+    _on=; any_on && _on=1
+    for _a in $(cam_apps); do
+      [ -n "$_on" ] && grep -qxF $_a $NOMODS 2>/dev/null && continue   # never runs with a mod (see the guard)
       case "$(getprop wrap.$_a)" in ""|*$APPLIB/*) ;; *) log "wrap.$_a is already in use, left alone"; continue;; esac
       setprop wrap.$_a "$_v" && [ "$(getprop wrap.$_a)" = "$_v" ] && _new="$_new $_a"
     done
     log "camera apps start with the library in place now:$_nl -$_new"
   fi
   for _a in $_old; do case " $_new " in *" $_a "*) ;; *) case "$(getprop wrap.$_a)" in *$APPLIB/*) setprop wrap.$_a "";; esac;; esac; done
-  [ "$1" = stop ] && for _a in $(echo $_old $_new | tr ' ' '\n' | sort -u); do am force-stop $_a >/dev/null 2>&1; done
+  [ "$1" = stop ] && for _a in $(echo $_old $_new | tr ' ' '\n' | sort -u); do pidof $_a >/dev/null 2>&1 && am force-stop $_a >/dev/null 2>&1; done
   if [ -n "$_new" ]; then echo $_new > $CT_HOME/.wrapped; else rm -f $CT_HOME/.wrapped; rm -rf $APPLIB; fi
+  return 0
+}
+# ---- apps without mods ($NOMODS, one package per line - Settings → Apps without mods): when one of them opens the camera
+# while a mod is ON, everything goes back to stock and the app is opened again. A mod can't be hidden from one app only: the
+# camera service, tuning and codecs are shared. The guard (ctm.sh guard) reads the camera service's log for this; it runs
+# only while a mod is ON and the list is not empty, and is stopped during a switch.
+NOMODS=$CT_HOME/nomods
+any_on() { for _u in $(units); do [ "$(state $_u)" = on ] && return 0; done; return 1; }
+guard_pid() { _g=$(cat $CT_HOME/.guard 2>/dev/null); [ -n "$_g" ] && case "$(cmdl $_g)" in *ctm.sh\ guard*) echo $_g;; esac; }
+guard_stop() { rm -f $CT_HOME/.guard; for _g in $(pgrep -f 'ctm.sh guard$' 2>/dev/null); do kill -9 -$_g 2>/dev/null; done; return 0; }   # the whole group (logcat too)
+sw_mark() { echo $$ > $CT_HOME/.switching; }   # a switch is running: no guard until this process is done
+guard_sync() {
+  _w=$(cat $CT_HOME/.switching 2>/dev/null); [ -n "$_w" ] && [ "$_w" != $$ ] && [ -d /proc/$_w ] && return 0
+  if [ -s $NOMODS ] && any_on; then
+    [ -n "$(guard_pid)" ] && return 0
+    _c=$MODS/camtoggle-manager/ctm.sh; [ -f $_c ] && command -v setsid >/dev/null 2>&1 || return 0
+    setsid sh $_c guard </dev/null >/dev/null 2>&1 &
+  else guard_stop; fi
   return 0
 }
 # restart modes: full = camera provider + codec2 + any process using a mod lib (default)
 #                camera = no codec2/media services (a running screen recording survives); none = files only
 RS_SKIPPED=0
 restart() {   # $1 = pid list from find_pids, $2 = force a mode
-  mode=${2:-$(cset CT_RESTART full)}; RS_SKIPPED=0; prog restart $mode
+  mode=${2:-$(cset CT_RESTART full)}; [ -n "$CT_CLOSE" ] && mode=full   # CT_CLOSE = the app that must run without mods
+  sw_mark; guard_stop; RS_SKIPPED=0; prog restart $mode
   if [ -s $CT_HOME/.kept ]; then   # set by find_pids: other processes keep the old library until a reboot.
     # Not "pending": Restart now never restarts them either, so it would only ask again and again
     log "not restarted (not camera / media, they keep the old library until a reboot): $(sort -u $CT_HOME/.kept | cut -c1-40 | tr '\n' ',' | sed 's/,$//')"
@@ -184,17 +209,20 @@ restart() {   # $1 = pid list from find_pids, $2 = force a mode
   # camera apps must close: after a provider restart they keep the old camera details (streams, sizes) until they
   # start again. The one that was in front is opened again once the camera is back (CT_REOPEN, Settings)
   # in front = the resumed activity, or the focused app (still the camera while quick settings are pulled down)
-  _f="$(dumpsys activity activities 2>/dev/null | grep -m1 -E "topResumedActivity|mResumedActivity") $(dumpsys window displays 2>/dev/null | grep -m1 -E "mFocusedApp=")"; _ro=
+  if [ -n "$CT_CLOSE" ]; then _f=$CT_FRONT; else   # already closed by nomodsgo, which passes what was in front
+  _f="$(dumpsys activity activities 2>/dev/null | grep -m1 -E "topResumedActivity|mResumedActivity") $(dumpsys window displays 2>/dev/null | grep -m1 -E "mFocusedApp=")"; fi; _ro=
   _fp=$(echo "$_f" | grep -o '[a-z][a-zA-Z0-9_.]*/' | head -1); _fp=${_fp%/}; _fpid=; [ -n "$_fp" ] && _fpid=$(pidof "$_fp" 2>/dev/null | cut -d' ' -f1)
+  [ -n "$CT_CLOSE" ] && { _fp=$CT_CLOSE; _ro=$CT_CLOSE; }
   app_libs stop
-  for a in $CAMPKGS_DEF $(for m in $(units); do conf_of $m CAMPKGS; done | tr ' ' '\n' | sort -u); do
+  for a in $CT_CLOSE $CAMPKGS_DEF $(for m in $(units); do conf_of $m CAMPKGS; done | tr ' ' '\n' | sort -u); do
     case "$_f" in *" $a/"*) _ro=$a;; esac
     am force-stop $a >/dev/null 2>&1
   done
+  _fa=$(echo "$_f" | grep -o "$_fp/[A-Za-z0-9_.\$]*" | head -1)   # the screen that was open
   log "camera apps closed - in front: ${_fp:-?}"
   # reopened: a camera app closed here, or any other app in front that the restart closes (GCam & co. crash or close
   # their screen when the camera service restarts) - checked once the camera is back
-  [ "$(cset CT_REOPEN 1)" = 1 ] && [ -n "$_fp" ] && cam_reopen "$_fp" "$(prov)" "$([ -n "$_ro" ] && echo 0 || echo "${_fpid:-1}")"
+  { [ "$(cset CT_REOPEN 1)" = 1 ] || [ -n "$CT_CLOSE" ]; } && [ -n "$_fp" ] && cam_reopen "$_fp" "$(prov)" "$([ -n "$_ro" ] && echo 0 || echo "${_fpid:-1}")" "$_fa"
   for p in $1; do
     c=$(cmdl $p); [ -n "$c" ] || continue
     if [ "$mode" = camera ]; then
@@ -205,10 +233,11 @@ restart() {   # $1 = pid list from find_pids, $2 = force a mode
   if [ $RS_SKIPPED = 1 ]; then touch $CT_HOME/.pending 2>/dev/null; elif [ "$mode" = full ]; then rm -f $CT_HOME/.pending; fi
 }
 # opens a camera app again once the restarted provider is up (a new pid, kept for 1.5 s): in the background, so the
-# switch is not slower. $1 = package, $2 = provider pid before the restart, $3 = its pid (0: closed here, always reopen)
+# switch is not slower. $1 = package, $2 = provider pid before the restart, $3 = its pid (0: closed here, always reopen),
+# $4 = its screen that was open
 cam_reopen() {
   _ss=; command -v setsid >/dev/null 2>&1 && _ss=setsid
-  $_ss sh -c 'a=$1; old=$2; L=$3; ap=$4; n=0
+  $_ss sh -c 'a=$1; old=$2; L=$3; ap=$4; fa=$5; n=0
     # wait for a new provider pid that stays the same for 1.5 s (up to 10 s), then for the camera service to list it
     last=; k=0
     while [ $n -lt 40 ]; do sleep 0.25; n=$((n + 1)); p=$(pgrep -f camera.provider 2>/dev/null | head -1)
@@ -221,8 +250,12 @@ cam_reopen() {
       case "$f" in *" $a/"*) exit 0;; esac
     fi
     c=$(cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$a" 2>/dev/null | tail -n1)
-    case "$c" in */*) am start -n "$c" >/dev/null 2>&1 && r="reopened $a" || r="could not reopen $a";; *) monkey -p "$a" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; r="reopened $a (monkey)";; esac
-    echo "$(date "+%m-%d %H:%M:%S") [camera] $r" >> $L' x "$1" "$2" "$LOG" "${3:-0}" </dev/null >/dev/null 2>&1 &
+    # an app with more than one launcher icon (Rawr) gives the system chooser, which opens empty here: take the screen that
+    # was open if it is one of them, else the first one
+    case "$c" in */*Resolver*|android/*) l=$(cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$a" 2>/dev/null | sed -n "s|^ *\\($a/[^ ]*\\).*|\\1|p")
+      c=$(echo "$l" | grep -xF "$fa" | head -1); [ -n "$c" ] || c=$(echo "$l" | head -1);; esac
+    case "$c" in */*) am start -n "$c" >/dev/null 2>&1 && r="reopened $c" || r="could not reopen $a";; *) monkey -p "$a" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; r="reopened $a (monkey)";; esac
+    echo "$(date "+%m-%d %H:%M:%S") [camera] $r" >> $L' x "$1" "$2" "$LOG" "${3:-0}" "$4" </dev/null >/dev/null 2>&1 &
 }
 restart_msg() { case "$(cset CT_RESTART full)" in none) say "- camera services not restarted (setting: none)";; camera) say "- restarting the camera (codec services kept)";; *) say "- restarting camera services";; esac; }
 pending_note() { [ $RS_SKIPPED = 1 ] && say "- note: some services were not restarted - changes to them apply after Restart now or a reboot"; return 0; }
@@ -264,7 +297,7 @@ sm_drop() {
 ct_on() {   # $1 = unit
   u=$1; N=$(uname_of $u); ID=$(prop_of $u id)
   usable $u || { say "! $N is disabled or removed in the root manager"; return 1; }
-  had=$(prov); P=$(find_pids); sm_drop
+  sw_mark; had=$(prov); P=$(find_pids); sm_drop
   for o in $(units); do
     [ "$o" = "$u" ] && continue
     [ "$(state $o)" = on ] || continue
@@ -347,6 +380,7 @@ tiles_need() {   # $1 = folder with tiles.apk
 # after a switch made outside the tiles: send the tiles app the new state, so the quick settings tiles are right at once
 # (the tiles app does this itself for its own taps: CT_PROG). In the background, the switch does not wait for it.
 tiles_push() {
+  guard_sync   # every switch ends here
   [ -n "$CT_PROG" ] && return 0
   _c=$MODS/camtoggle-manager/ctm.sh; [ -f $_c ] || return 0
   ( _o=$(CT_NS=1 sh $_c tilestat 2>/dev/null)
@@ -397,7 +431,7 @@ ov_on() {   # $1 = overlay
   o=$1; b=$(base_of $o); N=$(prop_of $o name); ID=$(prop_of $o id)
   [ -n "$b" ] || { say "! the mod this overlay belongs to is not installed"; return 1; }
   usable $b || { say "! $(uname_of $b) is disabled or removed in the root manager"; return 1; }
-  had=$(prov); P=$(find_pids); sm_drop
+  sw_mark; had=$(prov); P=$(find_pids); sm_drop
   bon=; if [ "$(state $b)" != on ]; then   # overlay switched on with its mod off: the mod goes on too (one camera restart for both)
     for x in $(units); do [ "$x" != "$b" ] && [ "$(state $x)" = on ] && { say "- $(uname_of $x): OFF (only one mod ON)"; prog off $(uname_of $x); umount_mod $x; label $x "⚪ OFF"; }; done
     ID=$(prop_of $b id); say "- $(uname_of $b): ON (needed by the overlay)"; prog base $(uname_of $b)

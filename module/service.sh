@@ -25,5 +25,6 @@ fi
 # keep the manager's description in sync (shown in the root manager's module list)
 ( while true; do
     mgr_status
+    guard_sync   # apps without mods: a switch made by a module's own action, or a guard that died
     sleep 10
   done ) &
