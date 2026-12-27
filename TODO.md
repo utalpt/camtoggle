@@ -8,7 +8,7 @@
 - [x] Hot install on KSU Next: first install and updates without reboot (manager and ⧉ Module modules)
 - [x] Update notice in the root manager works (v6.5 -> v6.5.1 from KernelSU Next: Update button, changelog, hot install)
 - [x] v6.5.2 Release (install screen auto-close, manager renamed "camtoggle - mod manager") - updated from KernelSU Next
-- [ ] Next update from KernelSU Next: check the download is saved as "Download/camtoggle - mod manager-<version>.zip" (v6.5.2 still went to Download/camtoggle/ as "mod manager-v6.5.2.zip": the old name was installed) - not v6.5.3 on this phone: it already has that version from the test zip
+- [x] Update from KernelSU Next: the download is saved as "Download/camtoggle - mod manager-v6.6.zip" (checked Dec 27, v6.5.3 -> v6.6). At each release: publish, turn on update.json, then update the phone with the Update button, not by hand
 - [x] README on GitHub: home screen WebUI / Action shortcuts, each tile in quick settings / widget / both
 - [x] v6.5.3 (engine 19): a removal started twice emptied the tiles list (Dec 26) - commands that change mods / tiles now take a lock (ct_lock), the second removal says "already removed", an empty id never deletes the overlays folder, Rebuild also fills the quick settings grid and keeps the sensor mode tiles, tile removals and prunes are logged; import warnings are logged and keep the import screen open until read - removals + Import all tested on the phone Dec 26 (every tile change logged, none lost)
 - [x] v6.5.3: settings.conf is read, no longer sourced (with two scan folders the shell tried to run a path), and invalid lines are dropped on the next save (Dec 26)

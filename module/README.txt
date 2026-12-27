@@ -31,7 +31,8 @@ Storage:
 
 INSTALL
 ---------------------------------------------------------------------
-1. Flash camtoggle-manager_vX.Y.zip in your root manager and reboot.
+1. Install camtoggle-manager_vX.Y.zip in your root manager. KernelSU Next:
+   live at once, no reboot. Other root managers: reboot if asked.
 2. Open the module's WebUI.
 3. If the same mod is installed as a normal module, it is disabled when
    you import it here (it would mount the same files at boot).

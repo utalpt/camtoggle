@@ -20,6 +20,7 @@ I test mods often, so I took everything I learned from all of this and made some
 - Files that are not on this ROM are skipped, and can be deleted from the mod (you are also asked after an import).
 - Reopens the camera app that was open (Xiaomi camera, MotionCam, GCam...) once the camera is ready again - on by default, can be turned off (Settings → Reopen the camera).
 - Apps without mods: choose camera apps that should never run with a mod - if one of them opens the camera while a mod is on, everything goes back to stock and the app opens again (Settings → Apps without mods).
+- Mods that replace a system library used inside the camera app also work without a reboot: camera apps open about 1 s slower while such a mod is on.
 - Boot: auto (the mod that was on comes back after a reboot) or off (every boot starts on stock).
 
 **Importing**
