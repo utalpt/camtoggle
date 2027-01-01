@@ -10,8 +10,11 @@ if [ -n "$O" ] && [ "$O" != "$MODID" ] && [ -d /data/adb/modules/$O ] && [ ! -f 
   touch /data/adb/modules/$O/disable; ui_print "- Disabled the original module '$O' (it mounts the same files at boot)"
 fi
 [ -d /data/adb/camtoggle/packs/$MODID ] && ui_print "! A manager pack with the same id exists - remove one of them in the camtoggle manager"
+NEW=$(. $MODPATH/common.sh 2>/dev/null; new_list $MODPATH)   # files this ROM does not have but the mod needs (NoMount)
 for f in $(cd $MODPATH/files && find . -type f | sed 's|^\.||'); do
-  [ -f "$f" ] || ui_print "! $f does not exist on this ROM - it will be skipped"
+  [ -f "$f" ] && continue
+  case "$NEW" in *"$f|"*) ui_print "+ $f is new to this ROM: added while this is ON (needs the NoMount module, KernelSU / APatch)";;
+    *) ui_print "! $f does not exist on this ROM - it will be skipped";; esac
 done
 set_perm_recursive $MODPATH 0 0 0755 0644
 # hot install (KernelSU's ksud): the action button works at once, no reboot. Boot mount starts after the next reboot.

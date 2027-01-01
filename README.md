@@ -18,6 +18,7 @@ I test mods often, so I took everything I learned from all of this and made some
 - Overlays: a few files on top of a mod (e.g. a new tuning .bin), each with its own switch.
 - Files: see which files a mod replaces and whether each one is in use; switch single files off or delete them.
 - Files that are not on this ROM are skipped, and can be deleted from the mod (you are also asked after an import).
+- New files: a library the ROM does not have, that another file of the mod loads, is added while the mod is on and taken out when it goes off, without a reboot. The same for a settings file whose path is in a camera library. This needs the [NoMount](https://github.com/maxsteeel/nomount) module by maxsteeel (KernelSU and APatch only); without it a mod with such a library is not turned on, and a settings file is skipped.
 - Reopens the camera app that was open (Xiaomi camera, MotionCam, GCam...) once the camera is ready again - on by default, can be turned off (Settings → Reopen the camera).
 - Apps without mods: choose camera apps that should never run with a mod - if one of them opens the camera while a mod is on, everything goes back to stock and the app opens again (Settings → Apps without mods).
 - Mods that replace a system library used inside the camera app also work without a reboot: camera apps open about 1 s slower while such a mod is on.
@@ -69,7 +70,9 @@ I test mods often, so I took everything I learned from all of this and made some
 ## Requirements
 
 - Xiaomi 17 Ultra (nezha), rooted.
-- Tested on KernelSU Next; not tested on Magisk.
+- Tested on KernelSU Next.
+- Magisk: not tested, feedback is welcome. What to expect: a reboot after installing or updating the manager, an app such as [KsuWebUI](https://github.com/adivenxnataly/KsuWebUI) or [MMRL](https://github.com/MMRLApp/MMRL) to open the WebUI, and Magisk 28 or newer for the Action button. Mods that bring a library of their own can't be turned on there.
+- Optional: [NoMount](https://github.com/maxsteeel/nomount), only for mods that bring new files (KernelSU and APatch).
 
 ## Install
 

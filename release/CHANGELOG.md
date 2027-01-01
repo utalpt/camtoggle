@@ -1,5 +1,13 @@
 # camtoggle - changelog
 
+## v6.7
+- New: mods that bring a library of their own, one the ROM does not have, now work without a reboot. The library is added while the mod is on and taken out when it goes off. Needs the NoMount module by maxsteeel, which is only for KernelSU and APatch (tested with v2.4.0 on the Xiaomi 17 Ultra, KernelSU Next); without it such a mod is not turned on, and the reason is shown
+- The same for a settings file whose path is in a camera library, e.g. /vendor/etc/camera/camxoverridesettings.txt. Without NoMount it is skipped
+- These files are marked NEW in Files, and the mod shows how many it has (e.g. "+1 NEW")
+- Any other file that is not on the ROM is still skipped, with a warning. Delete only removes those
+- After a reboot these mods start OFF, unless Boot is set to auto
+- Fixed: .txt files such as camxoverridesettings.txt were left out of overlays and of zips with loose files
+
 ## v6.6
 - New: Apps without mods (Settings). Choose the camera apps that should never run with a mod, e.g. one you are testing. If one of them opens the camera while a mod is on, the mod is turned off, the camera restarts and the app opens again (about 7 s on the Xiaomi 17 Ultra). The mod stays off until you turn it on. Sensor modes are not changed
 - Fixed: after reordering the tiles, a tile could keep the icon of the mod that was in that place before

@@ -239,7 +239,7 @@ CONVD=/sdcard/camtoggle/converted   # zips made by ⧉ Module
 # of the ROM. Files made for another camera module vendor are renamed to this phone's (adapt_name).
 map_files() {
   (cd "$1" && find . -type f | sed 's|^\./||') | while IFS= read -r rel; do
-    case "$rel" in META-INF/*|module.prop|*.sh|*.md|*.MD|*.txt|camtoggle.*|.camtoggle|props|system.prop|sepolicy.rule|orig_id|state|*.dctl|*.png|*.jpg|*.jpeg|*.apk) continue;; esac
+    case "$rel" in META-INF/*|module.prop|*.sh|*.md|*.MD|camtoggle.*|.camtoggle|props|system.prop|sepolicy.rule|orig_id|state|*.dctl|*.png|*.jpg|*.jpeg|*.apk) continue;; esac
     r=$rel
     case "$r" in files/*|root/*) r=${r#*/};; esac
     case "$r" in system/vendor/*|system/odm/*|system/product/*|system/system_ext/*) r=${r#system/};; esac
@@ -255,9 +255,28 @@ map_files() {
          fi
          t=$m;;
     esac
-    [ -n "$t" ] || { say "  ⚠ $rel: no matching file on the phone - skipped"; continue; }
-    [ -f "$t" ] || { say "  ⚠ $rel -> $t does not exist on this ROM - skipped"; continue; }
+    # a .txt can be a camera file (camxoverridesettings.txt) or just the mod's notes: those are left out without a word
+    case "$t" in "") case "$bn" in *.txt) ;; *) say "  ⚠ $rel: no matching file on the phone - skipped";; esac; continue;; esac
+    # a file that is not on this ROM is kept for now: drop_unneeded decides once all files are here
     mkdir -p "$2${t%/*}" && cp "$1/$rel" "$2$t" && echo "  $bn -> $t"
+  done
+}
+
+# after map_files ($1 = the unit or overlay being imported): the files the ROM does not have and nothing asks for
+drop_unneeded() {
+  _nw=$(new_of $1)
+  for t in $(targets $1); do on_rom "$t" && continue
+    echo "$_nw" | grep -qxF "$t" && continue
+    say "  ⚠ $t does not exist on this ROM - skipped"; rm -f "$1/files$t"
+  done
+}
+# import: say which new files the mod brings
+new_note() {
+  new_list $1 | while IFS='|' read -r _p _w _k; do
+    [ "$_k" = read ] && _y="its path is in $_w" || _y="$_w needs it"
+    if nm_ok; then say "  ＋ ${_p} is new to this ROM: added while this is ON, with NoMount ($_y)"
+    elif nm_can; then say "  ⚠ $_w needs $_p, which this ROM does not have: install the NoMount module, without it this can't be turned on"
+    else say "  ⚠ $_w needs $_p, which this ROM does not have: it can't be turned on here (that takes the NoMount module, only for KernelSU and APatch)"; fi
   done
 }
 
@@ -283,6 +302,9 @@ mod_out() {
   M=$T/imp/m; rm -rf $M; mkdir -p $M; cp -a $U/files $M/
   for k in props camtoggle.conf orig_id source files.off; do [ -f $U/$k ] && cp $U/$k $M/; done
   [ -f $M/camtoggle.conf ] || printf 'BOOTMOUNT=1\nCAMPKGS="com.android.camera com.motioncam.pro com.motioncam.pro.labs"\n' > $M/camtoggle.conf
+  ID=$mid; new_note $U
+  [ -f $U/orig_id ] && [ -n "$(new_of $U)" ] && grep -q '^BOOTMOUNT=1' $M/camtoggle.conf && {
+    sed -i 's/^BOOTMOUNT=.*/BOOTMOUNT=0/' $M/camtoggle.conf; say "  - adds new files: every boot starts OFF"; }
   printf 'id=%s\nname=camtoggle // %s\nversion=%s\nversionCode=%s\nauthor=%s\ndescription=[⚪ OFF]\\nAction button: ON/OFF without reboot. Also importable in the camtoggle manager.\n' \
     "$mid" "$nm" "$(prop_of $U version)" "$(v=$(prop_of $U versionCode); echo ${v:-1})" "$(prop_of $U author)" > $M/module.prop
   cp $MDIR/common.sh $M/; cp -a $MDIR/templates/. $M/; touch $M/.camtoggle
@@ -307,10 +329,10 @@ case "$1" in
 info)
   a=; for m in $(units); do [ "$(state $m)" = on ] && a=$m; done
   mdl=$(getprop ro.product.marketname); [ -z "$mdl" ] && mdl=$(getprop ro.product.model)
-  printf '{"engine":%s,"device":"%s","model":"%s","rom":"%s","android":"%s","fingerprint":"%s","root":"%s","active":"%s","activeName":"%s","packsDir":"%s"}\n' \
+  printf '{"engine":%s,"device":"%s","model":"%s","rom":"%s","android":"%s","fingerprint":"%s","root":"%s","active":"%s","activeName":"%s","packsDir":"%s","nomount":%s}\n' \
     "$CT_ENGINE_VER" "$(j "$(getprop ro.product.device)")" "$(j "$mdl")" \
     "$(j "$(getprop ro.build.version.incremental)")" "$(j "$(getprop ro.build.version.release)")" "$(j "$(getprop ro.build.fingerprint)")" \
-    "$(j "$(root_impl)")" "$(j "$a")" "$(j "$( [ -n "$a" ] && uname_of $a)")" "$PACKS"
+    "$(j "$(root_impl)")" "$(j "$a")" "$(j "$( [ -n "$a" ] && uname_of $a)")" "$PACKS" "$(nm_ok && echo true || echo false)"
   ;;
 list)   # one line per mod / overlay with raw fields, turned into JSON by one awk at the end: no subshell or awk per field
   # (the WebUI waits for this when it opens - forks per field made it take seconds with many mods)
@@ -323,7 +345,8 @@ list)   # one line per mod / overlay with raw fields, turned into JSON by one aw
     [ $k = module ] && ! usable $m && [ -d "$PACKS/$P_id" ] && continue   # replaced by its pack
     [ $k = module ] && [ -f $m/remove ] && [ "$st" != on ] && continue   # removed in the root manager: gone at the next reboot
     targets $m > $T/list.t
-    nf=0; miss=0; while read -r t; do nf=$((nf+1)); [ -f "$t" ] || miss=$((miss+1)); done < $T/list.t
+    nf=0; miss=0; nw=0; while read -r t; do nf=$((nf+1)); on_rom "$t" || miss=$((miss+1)); done < $T/list.t
+    [ $miss -gt 0 ] && { nw=$(new_of $m | wc -l); nw=$((nw)); miss=$((miss-nw)); }
     sz=; [ -f $m/.sizekb ] && read -r sz < $m/.sizekb   # files never change after install/import: compute once
     [ -n "$sz" ] || { sz=$(du -sk $m/files 2>/dev/null | awk '{print $1}'); echo "$sz" > $m/.sizekb; }
     us=true; usable $m || us=false
@@ -332,8 +355,8 @@ list)   # one line per mod / overlay with raw fields, turned into JSON by one aw
     n=${P_name%\(toggle\)}; while [ "${n% }" != "$n" ]; do n=${n% }; done; n=${n#camtoggle // }; n=${n:-${m##*/}}
     lab=; case $P_description in \[*\]*) lab=${P_description#\[}; lab=${lab%%\]*};; esac
     src=; [ -f $m/source ] && read -r src < $m/source
-    printf 'M%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s\n' "$US" "$m" "$US" "$P_id" "$US" "$n" "$US" "$P_version" "$US" "$P_author" \
-      "$US" "$k" "$US" "${st:-off}" "$US" "$us" "$US" "${bm:-1}" "$US" "$nf" "$US" "$miss" "$US" "$np" "$US" "${sz:-0}" "$US" "$lab" "$US" "$(jfield $m notes)" "$US" "$src"
+    printf 'M%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s\n' "$US" "$m" "$US" "$P_id" "$US" "$n" "$US" "$P_version" "$US" "$P_author" \
+      "$US" "$k" "$US" "${st:-off}" "$US" "$us" "$US" "${bm:-1}" "$US" "$nf" "$US" "$miss" "$US" "$np" "$US" "${sz:-0}" "$US" "$lab" "$US" "$(jfield $m notes)" "$US" "$src" "$US" "$nw"
     for o in $(overlays_of $m); do
       on=$(prop_of $o name); os=; [ -f $o/state ] && read -r os < $o/state
       osz=; [ -f $o/.sizekb ] && read -r osz < $o/.sizekb
@@ -346,8 +369,8 @@ list)   # one line per mod / overlay with raw fields, turned into JSON by one aw
     function e(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/\t/, " ", s); gsub(/\r/, "", s); return s }
     function flush() { if (cur != "") { printf "%s%s%s]}", (nm++ ? "," : ""), cur, ol } cur = ""; ol = "" }
     $1 == "M" { flush()
-      cur = sprintf("{\"dir\":\"%s\",\"id\":\"%s\",\"name\":\"%s\",\"version\":\"%s\",\"author\":\"%s\",\"kind\":\"%s\",\"state\":\"%s\",\"usable\":%s,\"boot\":%s,\"files\":%s,\"missing\":%s,\"props\":%s,\"sizeKB\":%s,\"label\":\"%s\",\"notes\":\"%s\",\"src\":\"%s\",\"overlays\":[", \
-        e($2), e($3), e($4), e($5), e($6), $7, e($8), $9, $10, $11, $12, $13, $14, e($15), $16, e($17))
+      cur = sprintf("{\"dir\":\"%s\",\"id\":\"%s\",\"name\":\"%s\",\"version\":\"%s\",\"author\":\"%s\",\"kind\":\"%s\",\"state\":\"%s\",\"usable\":%s,\"boot\":%s,\"files\":%s,\"missing\":%s,\"props\":%s,\"sizeKB\":%s,\"label\":\"%s\",\"notes\":\"%s\",\"src\":\"%s\",\"new\":%s,\"overlays\":[", \
+        e($2), e($3), e($4), e($5), e($6), $7, e($8), $9, $10, $11, $12, $13, $14, e($15), $16, e($17), $18)
       no = 0; next }
     $1 == "O" { ol = ol (no++ ? "," : "") sprintf("{\"dir\":\"%s\",\"name\":\"%s\",\"state\":\"%s\",\"files\":%s,\"sizeKB\":%s,\"src\":\"%s\"}", e($2), e($3), e($4), $5, $6, e($7)) }
     BEGIN { printf "[" }
@@ -364,15 +387,18 @@ files)   # a unit or an overlay: mod = its file is visible, overlay = an overlay
       find $src/files -type f 2>/dev/null | tr '\n' '\0' | xargs -0 stat -L -c "$tag|%d:%i|%n" 2>/dev/null | sed "s#|$src/files/#|/#"
     done
     [ -s $u/files.off ] && sed 's/^/X||/' $u/files.off
+    new_of $u | sed 's/^/N||/'; [ -s $INJ ] && awk -F'|' -v u="$u/files/" '{ print "I|" (index($3, u) == 1 ? "mod" : "overlay") "|" $2 }' $INJ
   } | awk -F'|' -v list=$T/f.t '
     $1 == "X" { off[$3] = 1; next }
+    $1 == "N" { nw[$3] = 1; next }
+    $1 == "I" { inj[$3] = $2; next }
     $1 == "V" { vis[$3] = $2; next }
     $1 == "M" { mine[$3] = $2; next }
     $1 == "O" { ov[$3 SUBSEP $2] = 1; next }
     END {
       first = 1; printf "["
       while ((getline t < list) > 0) {
-        if (!(t in vis)) s = "missing"; else if (vis[t] == mine[t]) s = "mod"; else if ((t SUBSEP vis[t]) in ov) s = "overlay"; else s = "stock"
+        if (t in inj) s = inj[t]; else if (!(t in vis)) s = (t in nw) ? "new" : "missing"; else if (vis[t] == mine[t]) s = "mod"; else if ((t SUBSEP vis[t]) in ov) s = "overlay"; else s = "stock"
         o = (t in off) ? "true" : "false"
         gsub(/\\/, "\\\\", t); gsub(/"/, "\\\"", t)
         printf "%s{\"path\":\"%s\",\"status\":\"%s\",\"off\":%s}", (first ? "" : ","), t, s, o; first = 0
@@ -417,6 +443,7 @@ ovimport)   # ovimport <mod dir> <zip>: the zip's files go on top of that mod; f
   echo "- overlay for $(uname_of $b): $zn"
   map_files $T/ov/x $T/ov/u/files $T/ov.bt
   find $T/ov/u/files -type f -name '* *' 2>/dev/null | while IFS= read -r x; do echo "  ⚠ ${x##*/}: name with spaces - skipped"; rm -f "$x"; done
+  echo "$bid" > $T/ov/u/base; touch $T/ov/u/.ctoverlay; drop_unneeded $T/ov/u; rm -f $T/ov/u/newfiles
   n=$(find $T/ov/u/files -type f | wc -l)
   [ "$n" -gt 0 ] || { echo "! no file matched - overlay not imported"; rm -rf $T/ov $T/ov.bt; exit 1; }
   [ -f $T/ov/x/system.prop ] && grep -v '^[[:space:]]*#' $T/ov/x/system.prop | tr -d '\r' | grep = > $T/ov/u/props
@@ -426,7 +453,7 @@ ovimport)   # ovimport <mod dir> <zip>: the zip's files go on top of that mod; f
   echo "$bid" > $T/ov/u/base; echo "${z##*/}" > $T/ov/u/source; echo off > $T/ov/u/state; touch $T/ov/u/.ctoverlay
   mkdir -p $OVL/$bid; rm -rf $D; mv $T/ov/u $D; rm -rf $T/ov $T/ov.bt
   chown -R 0:0 $D; chmod -R u=rwX,go=rX $D
-  ID=$oid; say "- overlay imported: $n file(s)"; tile_auto $D; tiles_push
+  ID=$oid; new_note $D; say "- overlay imported: $n file(s)"; tile_auto $D; tiles_push
   ;;
 ovtoggle) validov "$2"; ov_toggle "$2"; r=$?; mgr_status; tiles_push; exit $r;;
 settings)
@@ -490,7 +517,7 @@ filedel)   # filedel <mod or overlay dir> <path>: delete one file of it
   validany "$2"; targets "$2" | grep -qxF "$3" || { echo "! not a file of this mod: $3"; exit 1; }
   file_del "$2" "$3"; r=$?; mgr_status; tiles_push; exit $r;;
 delmissing)   # delmissing <dir>...: delete the files of these mods that are not on this ROM (never mounted: no restart)
-  shift; for u in "$@"; do validany "$u"; for t in $(targets $u); do [ -f "$t" ] || file_del $u "$t"; done; done;;
+  shift; for u in "$@"; do validany "$u"; nw=$(new_of $u); for t in $(targets $u); do on_rom "$t" && continue; echo "$nw" | grep -qxF "$t" || file_del $u "$t"; done; done;;
 toggle) valid "$2"; ct_toggle "$2"; r=$?; mgr_status; tiles_push; exit $r;;
 stock) ct_stock; mgr_status; tiles_push;;
 boot)
@@ -719,7 +746,7 @@ import)   # import <zip> [update|copy|module|modinstall] [name]: a camtoggle mod
   oid=$(gp id); conv=0
   if [ ! -f $X/module.prop ]; then   # loose camera files (how mods are often shared): mapped by name, like an overlay
     say "- zip with loose files: matching them to the phone"
-    mkdir -p $U/files; map_files $X $U/files
+    mkdir -p $U/files; map_files $X $U/files; drop_unneeded $U; rm -f $U/newfiles
     zn=${f##*/}; zn=${zn%.*}; i=$(printf '%s' "$zn" | sed 's/[^A-Za-z0-9._-]/_/g' | cut -c1-60)
     printf 'id=%s\nname=%s\nversion=\nversionCode=1\nauthor=\ndescription=[⚪ OFF]\\nImported from %s.\n' "$i" "$zn" "${f##*/}" > $U/module.prop
     printf 'BOOTMOUNT=1\nCAMPKGS="com.android.camera com.motioncam.pro com.motioncam.pro.labs"\n' > $U/camtoggle.conf
@@ -793,11 +820,17 @@ import)   # import <zip> [update|copy|module|modinstall] [name]: a camtoggle mod
     [ -d "$m" ] && [ "$m" != "$MODS/" ] && usable "$m" || continue
     [ -f "$m/.camtoggle" ] && [ "$(state $m)" = on ] && ct_off "$m" >/dev/null
     touch "$m/disable"; say "- module '${m##*/}' disabled in the root manager (now a pack here) - you can uninstall it there"
+    # mounted by NoMount: its files go out now, else the phone would look like it has them until a reboot
+    if [ ! -f "$m/.camtoggle" ] && nm_ok && $NMB module unload "$m" >/dev/null 2>&1; then say "- its files were taken out (NoMount), the camera restarts"; restart "$(find_pids)"; fi
   done
   rm -rf $PACKS/$i; mkdir -p $PACKS; mv $U $PACKS/$i; rm -rf $T/imp
   chown -R 0:0 $PACKS/$i; chmod -R u=rwX,go=rX $PACKS/$i
   miss=0; [ -d $OVL/$i ] && say "- this mod's overlays are kept"
-  for t in $(targets $PACKS/$i); do [ -f "$t" ] || { say "  ⚠ $t does not exist on this ROM - it will be skipped"; miss=$((miss+1)); }; done
+  nw=$(new_of $PACKS/$i); new_note $PACKS/$i
+  if [ -n "$nw" ] && [ $conv = 1 ] && [ "$(conf_of $PACKS/$i BOOTMOUNT)" = 1 ]; then
+    sed -i 's/^BOOTMOUNT=.*/BOOTMOUNT=0/' $PACKS/$i/camtoggle.conf; say "  - adds new files: every boot starts OFF (Boot: auto turns it on)"; fi
+  for t in $(targets $PACKS/$i); do on_rom "$t" && continue; echo "$nw" | grep -qxF "$t" && continue
+    say "  ⚠ $t does not exist on this ROM - it will be skipped"; miss=$((miss+1)); done
   label $PACKS/$i "⚪ OFF"; say "- imported $(uname_of $PACKS/$i) ($n files, $miss missing)"
   [ $miss -gt 0 ] && echo "#ct missing $PACKS/$i $miss"   # the WebUI offers to delete them
   o=$(cat $PACKS/$i/orig_id 2>/dev/null); tile_auto $PACKS/$i "$MODS/$i" ${o:+"$MODS/$o"}; tiles_push

@@ -2,7 +2,7 @@
 # A "unit" is a folder with module.prop, files/ (mirror of /odm, /vendor, ...), state, props, camtoggle.conf, .camtoggle
 # Units: /data/adb/modules/*/.camtoggle (modules) and /data/adb/camtoggle/packs/*/.camtoggle (manager packs)
 # Overlays: /data/adb/camtoggle/overlays/<base id>/<overlay>/.ctoverlay - a few files mounted on top of an ON unit
-CT_ENGINE_VER=23
+CT_ENGINE_VER=24
 CT_HOME=/data/adb/camtoggle
 # use the newest engine on the phone (the manager or a newer module may bring one)
 if [ -z "$CT_DELEGATED" ] && [ -f $CT_HOME/common.sh ]; then
@@ -44,6 +44,86 @@ active() { if [ -s $1/files.off ]; then targets $1 | grep -vxFf $1/files.off; el
 mounted() { grep -q " $1 " /proc/self/mounts; }
 # our file is what is visible at the target: a bind mount shows the same device:inode (no need to read big files)
 ours() { [ "$(stat -Lc %d:%i "$1/files$2" 2>/dev/null)" = "$(stat -Lc %d:%i "$2" 2>/dev/null)" ]; }
+
+# ---- new files: a bind mount can only cover a file the ROM has. A library the ROM does not have, that another file of the
+# mod loads (e.g. a changed camera library that needs one of its own), is added while the mod is ON with the NoMount
+# metamodule (kernel-level, live, gone after a reboot). So is a settings file whose full path is written in a camera library
+# (e.g. /vendor/etc/camera/camxoverridesettings.txt). Files nothing asks for are still skipped.
+NMB=$MODS/nomount/bin/nm
+nm_ok() { [ -n "$_nmk" ] || { [ -x $NMB ] && $NMB version >/dev/null 2>&1; _nmk=$?; }; return $_nmk; }
+# NoMount refuses to install on Magisk: say so there, instead of "install it"
+nm_can() { [ -d /data/adb/ksu ] || [ -d /data/adb/ap ]; }
+INJ=/dev/.camtoggle_new   # the files added now: "|path|source" (in /dev: cleared by a reboot, like the rules themselves)
+injected() { [ -s $INJ ] && grep -qF "|$1|" $INJ; }
+inj_from() { [ -s $INJ ] && grep -qxF "|$2|$1/files$2" $INJ; }   # $1 unit or overlay, $2 path: added from this one
+on_rom() { [ -f "$1" ] && ! injected "$1"; }
+# the new files of a unit or overlay, one path per line. Worked out once per ROM and remembered in <unit>/newfiles
+# ("path|the file that asks for it|need or read"); file_set and file_del remove that file, so it is worked out again.
+# need = a library of the mod: without NoMount the mod is not turned on. read = a settings file: without NoMount it is skipped
+new_list() {
+  _h="#2 $(getprop ro.build.version.incremental)"
+  [ "$(head -n1 $1/newfiles 2>/dev/null)" = "$_h" ] || new_calc $1 "$_h"
+  if nm_ok; then sed 1d $1/newfiles 2>/dev/null; else sed -e 1d -e '/|read$/d' $1/newfiles 2>/dev/null; fi
+}
+new_of() { new_list $1 | cut -d'|' -f1; }
+new_calc() {
+  _ms=; _rd=; _lv=/data/local/tmp/.ct_nl.$$; : > $_lv
+  for _t in $(active $1); do
+    if on_rom "$_t"; then echo $1/files$_t >> $_lv; continue; fi
+    # a library, in a folder the ROM has, and not in another library folder of the ROM (then that one is used)
+    [ -d "${_t%/*}" ] || continue
+    case $_t in */lib64/*.so|*/lib/*.so) ;; */etc/*) _rd="$_rd $_t"; continue;; *) continue;; esac
+    _b=${_t##*/}; _l=lib64; case $_t in */lib/*) _l=lib;; esac; _e=
+    for _d in /vendor /odm /system /system_ext /product; do for _s in "" /hw /camera; do on_rom $_d/$_l$_s/$_b && _e=1; done; done
+    [ -n "$_e" ] || _ms="$_ms $_t"
+  done
+  # an overlay's new file can be asked for by a file of its mod
+  [ -f $1/.ctoverlay ] && [ -n "$_ms" ] && { _bu=$(base_of $1) && for _t in $(active $_bu); do on_rom "$_t" && echo $_bu/files$_t; done >> $_lv; }
+  echo "$2" > $1/.nf.t; _go=$_ms
+  while [ -n "$_go" ]; do   # again after each one found: a new library can need another new one
+    _go=
+    for _t in $_ms; do
+      grep -q "^$_t|" $1/.nf.t && continue
+      _l=/lib64/; case $_t in */lib/*) _l=/lib/;; esac
+      _w=$(grep -F $_l $_lv | tr '\n' '\0' | xargs -0 grep -lF "${_t##*/}" 2>/dev/null | head -n1)
+      [ -n "$_w" ] && { echo "$_t|${_w##*/}|need" >> $1/.nf.t; echo $1/files$_t >> $_lv; _go=1; }
+    done
+  done
+  [ -n "$_rd" ] && for _w in /vendor/lib64/hw/*.so /odm/lib64/hw/*.so /vendor/lib64/libcam*.so /odm/lib64/libcam*.so; do [ -f $_w ] && echo $_w; done >> $_lv
+  for _t in $_rd; do   # some libraries have the path without the first /
+    _w=$(grep '\.so$' $_lv | tr '\n' '\0' | xargs -0 grep -lF "${_t#/}" 2>/dev/null | head -n1)
+    [ -n "$_w" ] && echo "$_t|${_w##*/}|read" >> $1/.nf.t
+  done
+  rm -f $_lv; mv -f $1/.nf.t $1/newfiles
+}
+new_reset() { rm -f $1/newfiles; [ -f $1/.camtoggle ] && for _o in $(overlays_of $1); do rm -f $_o/newfiles; done; return 0; }
+inj_drop() { grep -vF "|$1|" $INJ > $INJ.t; cat $INJ.t > $INJ; rm -f $INJ.t; }
+new_add() {   # $1 = unit or overlay, $2 = path
+  _s=$1/files$2; inj_from $1 "$2" && [ -f "$2" ] && return 0
+  injected "$2" && { $NMB rule del "$2" >/dev/null 2>&1; inj_drop "$2"; }   # the same file of another mod, or the one under this overlay
+  _x=$(ls -dZ "${2%/*}" 2>/dev/null | awk '{print $1}'); [ -n "$_x" ] && chcon "$_x" "$_s"
+  $NMB rule add "$2" "$_s" >/dev/null 2>&1
+  cmp -s "$_s" "$2" || { $NMB rule del "$2" >/dev/null 2>&1; say "! could not add the new file $2"; return 1; }
+  echo "|$2|$_s" >> $INJ; log "new file added: $2"
+}
+# remove the new files whose mod or overlay is OFF now. Called after the services that had them open were stopped
+new_flush() {
+  [ -s $INJ ] || return 0
+  while IFS='|' read -r _z _p _s; do
+    _u=${_s%%/files/*}; [ "$(state $_u)" = on ] && new_of $_u | grep -qxF "$_p" && continue
+    echo "$_p"
+  done < $INJ > $INJ.d
+  [ -s $INJ.d ] && sleep 0.3
+  for _p in $(cat $INJ.d); do $NMB rule del "$_p" >/dev/null 2>&1; inj_drop "$_p"; log "new file removed: $_p"; done
+  rm -f $INJ.d; [ -s $INJ ] || rm -f $INJ; return 0
+}
+new_ready() {   # can this unit or overlay be turned on here?
+  _n=$(new_list $1); [ -z "$_n" ] || nm_ok && return 0
+  echo "$_n" | while IFS='|' read -r _p _w _k; do say "! ${_w} needs ${_p##*/}, a file this ROM does not have"; done
+  if nm_can; then say "! install the NoMount module to use $(uname_of $1): it adds such files without a reboot - not turned on"
+  else say "! $(uname_of $1) needs the NoMount module, which is only for KernelSU and APatch - not turned on"; fi; return 1
+}
+
 # module.prop edits: new copy, flushed, then renamed - a reboot in the middle never leaves an empty module.prop
 putprop() {   # $1 = dir, $2 = awk program (the new value is in ENVIRON["V"])
   [ -s $1/module.prop ] || return 0
@@ -83,10 +163,16 @@ props_off() {
   rm -f $1/props.orig
 }
 mount_mod() {   # $1 = unit
-  ID=$(prop_of $1 id); n=0
+  ID=$(prop_of $1 id); n=0; _nf=$(new_of $1)
+  for t in $_nf; do new_add $1 "$t" && n=$((n+1)); done
   for t in $(active $1); do
     s=$1/files$t
-    [ -f "$t" ] || { say "! skip $t (not on this ROM)"; continue; }
+    case "
+$_nf
+" in *"
+$t
+"*) continue;; esac
+    on_rom "$t" || { say "! skip $t (not on this ROM)"; continue; }
     ours $1 "$t" && { n=$((n+1)); continue; }
     ctx=$(ls -Z "$t" 2>/dev/null | awk '{print $1}')
     [ -n "$ctx" ] && chcon "$ctx" "$s"
@@ -97,13 +183,19 @@ mount_mod() {   # $1 = unit
 }
 umount_mod() {
   # a unit: its ON overlays sit on top of its files, unmount them first
-  if [ -f $1/.camtoggle ]; then for _ov in $(overlays_of $1); do [ "$(state $_ov)" = on ] && umount_mod $_ov; done; fi
+  if [ -f $1/.camtoggle ]; then echo off > $1/state; for _ov in $(overlays_of $1); do [ "$(state $_ov)" = on ] && umount_mod $_ov; done; fi
   ID=$(prop_of $1 id)
   for t in $(targets $1); do while mounted "$t" && ours $1 "$t"; do umount -l "$t" || break; done; done
   props_off $1; echo off > $1/state
+  # an overlay's new file that its mod (still ON) also brings: back to the mod's. The others go in new_flush, after the restart
+  [ -s $INJ ] && [ -f $1/.ctoverlay ] && _bu=$(base_of $1) && [ "$(state $_bu)" = on ] &&
+    for _t in $(new_of $_bu); do inj_from $1 "$_t" && new_add $_bu "$_t"; done
   log "OFF: files unmounted"; prog umount $(prop_of $1 name | sed -e 's/ *(toggle)$//' -e 's|^camtoggle // ||')
 }
-files_ok() { for t in $(active $1); do [ -f "$t" ] || continue; ours $1 "$t" || return 1; done; return 0; }
+files_ok() {
+  for t in $(new_of $1); do inj_from $1 "$t" && [ -f "$t" ] || return 1; done
+  for t in $(active $1); do on_rom "$t" || continue; ours $1 "$t" || return 1; done; return 0
+}
 
 # processes to restart: camera provider, codec2 HAL, and any non-app process with a .so of any unit mapped.
 # Call BEFORE changing mounts (after an unmount the mapped mod copy no longer shows its /vendor path).
@@ -230,6 +322,7 @@ restart() {   # $1 = pid list from find_pids, $2 = force a mode
     fi
     log "restart pid $p: $c"; kill $p 2>/dev/null
   done
+  new_flush
   if [ $RS_SKIPPED = 1 ]; then touch $CT_HOME/.pending 2>/dev/null; elif [ "$mode" = full ]; then rm -f $CT_HOME/.pending; fi
 }
 # opens a camera app again once the restarted provider is up (a new pid, kept for 1.5 s): in the background, so the
@@ -297,6 +390,7 @@ sm_drop() {
 ct_on() {   # $1 = unit
   u=$1; N=$(uname_of $u); ID=$(prop_of $u id)
   usable $u || { say "! $N is disabled or removed in the root manager"; return 1; }
+  new_ready $u || { notify "⚠️ $N not turned on" "It adds files this ROM does not have: that takes the NoMount module."; return 1; }
   sw_mark; had=$(prov); P=$(find_pids); sm_drop
   for o in $(units); do
     [ "$o" = "$u" ] && continue
@@ -403,9 +497,9 @@ ct_boot() {   # post-fs-data: mount again a unit that was ON
       echo $u > $OWNER; label $u "🟢 ON"; log "boot: ON"
       for _ov in $(overlays_of $u); do
         [ "$(state $_ov)" = on ] || continue
-        rm -f $_ov/props.orig; mount_mod $_ov; files_ok $_ov || { umount_mod $_ov; log "boot: overlay failed -> OFF"; }
+        rm -f $_ov/props.orig; mount_mod $_ov; files_ok $_ov || { umount_mod $_ov; new_flush; log "boot: overlay failed -> OFF"; }
       done
-    else umount_mod $u; label $u "⚠️ FAILED at boot - see log"; fi
+    else umount_mod $u; new_flush; label $u "⚠️ FAILED at boot - see log"; fi
   else
     [ "$(state $u)" = on ] && log "boot: not mounted (BOOTMOUNT=$(conf_of $u BOOTMOUNT), disabled, or another mod owns the camera) -> OFF"
     echo off > $u/state; rm -f $u/props.orig; label $u "⚪ OFF"
@@ -431,6 +525,7 @@ ov_on() {   # $1 = overlay
   o=$1; b=$(base_of $o); N=$(prop_of $o name); ID=$(prop_of $o id)
   [ -n "$b" ] || { say "! the mod this overlay belongs to is not installed"; return 1; }
   usable $b || { say "! $(uname_of $b) is disabled or removed in the root manager"; return 1; }
+  new_ready $b && new_ready $o || return 1
   sw_mark; had=$(prov); P=$(find_pids); sm_drop
   bon=; if [ "$(state $b)" != on ]; then   # overlay switched on with its mod off: the mod goes on too (one camera restart for both)
     for x in $(units); do [ "$x" != "$b" ] && [ "$(state $x)" = on ] && { say "- $(uname_of $x): OFF (only one mod ON)"; prog off $(uname_of $x); umount_mod $x; label $x "⚪ OFF"; }; done
@@ -468,9 +563,13 @@ file_set() {
   u=$1; t=$2; f=$u/files.off; ID=$(prop_of $u id); N=$(uname_of $u)
   if [ "$3" = off ]; then grep -qxF "$t" $f 2>/dev/null || echo "$t" >> $f
   elif [ -f $f ]; then grep -vxF "$t" $f > $f.n; mv $f.n $f; [ -s $f ] || rm -f $f; fi
-  say "- $N: ${t##*/} $3"
+  say "- $N: ${t##*/} $3"; was=; inj_from $u "$t" && was=1; new_reset $u
   [ "$(state $u)" = on ] || { say "- the mod is OFF: applies when it is turned on"; return 0; }
-  [ -f "$t" ] || { say "- not on this ROM: nothing to change now"; return 0; }
+  # a new file itself, or a file that is the only one asking for a new file
+  new_ready $u || return 1
+  nw=; for x in $(new_of $u); do injected "$x" || { new_add $u "$x" && nw=1; }; done
+  on_rom "$t" || { [ -n "$was$nw" ] || { say "- not on this ROM: nothing to change now"; return 0; }
+    P=$(find_pids); restart_msg; restart "$P"; pending_note; say "- DONE"; return 0; }
   # a file an ON overlay of this mod covers: the overlay stays in front, the change shows when the mod is switched again
   if [ -f $u/.camtoggle ]; then for _ov in $(overlays_of $u); do
     [ "$(state $_ov)" = on ] && active $_ov | grep -qxF "$t" && { say "- an overlay covers this file now: applies the next time the mod is switched"; return 0; }
@@ -488,11 +587,11 @@ file_set() {
 # delete one file from a mod or overlay ($1, $2 path). If it is in use now it is unmounted first (camera restart).
 file_del() {
   u=$1; t=$2; f=$u/files.off
-  if [ "$(state $u)" = on ] && [ -f "$t" ] && ours $u "$t"; then file_set $u "$t" off || return 1; fi
+  if [ "$(state $u)" = on ] && [ -f "$t" ] && { ours $u "$t" || inj_from $u "$t"; }; then file_set $u "$t" off || return 1; fi
   rm -f "$u/files$t"; d=${t%/*}
   while [ -n "$d" ] && rmdir "$u/files$d" 2>/dev/null; do d=${d%/*}; done
   if [ -f $f ]; then grep -vxF "$t" $f > $f.n; mv $f.n $f; [ -s $f ] || rm -f $f; fi
-  rm -f $u/.sizekb; ID=$(prop_of $u id); say "- $(uname_of $u): ${t##*/} deleted"
+  rm -f $u/.sizekb; new_reset $u; ID=$(prop_of $u id); say "- $(uname_of $u): ${t##*/} deleted"
 }
 ov_toggle() { if [ "$(state $1)" = on ]; then ov_off $1; else ov_on $1; fi; }
 
